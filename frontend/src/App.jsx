@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { AuthDialog, AccountMenu } from './components/AuthDialog.jsx';
+import { apiFetch } from './lib/api.js';
 
 const API = import.meta.env.VITE_API_BASE ?? '';
 
@@ -109,7 +110,7 @@ function CheckoutDialog({ cart, cities, fees, onClose, onOrder }) {
   const submit = async (event) => {
     event.preventDefault(); setError(''); setBusy(true);
     try {
-      const response = await fetch(`${API}/api/orders`, {
+      const response = await apiFetch('/api/orders', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           items: cart.map(({ product, quantity }) => ({ productId: product.id, quantity })),
@@ -227,13 +228,14 @@ function SafetyReportDialog({ products, onClose }) {
   </Overlay>;
 }
 
-function PaymentReturn({ orderId, onPaid, onExit }) {
+function PaymentReturn({ orderId, returnToken, onPaid, onExit }) {
   const [status, setStatus] = useState('Checking with Chapa…');
   const [failed, setFailed] = useState(false);
   const verify = async () => {
     setStatus('Checking with Chapa…'); setFailed(false);
     try {
-      const response = await fetch(`${API}/api/orders/${encodeURIComponent(orderId)}/payment-status`);
+      const headers = returnToken ? { 'X-Order-Token': returnToken } : {};
+      const response = await apiFetch(`/api/orders/${encodeURIComponent(orderId)}/payment-status`, { headers });
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Payment status is temporarily unavailable.');
       if (result.orderStatus === 'paid') { setStatus('Payment confirmed. Your order is on its way to our team.'); onPaid(); }
@@ -264,6 +266,7 @@ export default function App() {
   const [selectedArticle, setSelectedArticle] = useState(null);
   const [safetyReportOpen, setSafetyReportOpen] = useState(false);
   const [orderId, setOrderId] = useState(new URLSearchParams(window.location.search).get('order'));
+  const [returnToken, setReturnToken] = useState(new URLSearchParams(window.location.search).get('token'));
 
   useEffect(() => {
     fetch(`${API}/api/config/public`)
@@ -305,10 +308,10 @@ export default function App() {
   const toggleSaved = (id) => setSaved((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id]);
   const startCheckout = () => setDialog('checkout');
   const beginPayment = (result) => { setDialog(''); window.location.assign(result.checkoutUrl); };
-  const finishPayment = () => { setCart([]); setOrderId(null); window.history.pushState({}, '', '/'); };
-  const leavePayment = () => { setOrderId(null); window.history.pushState({}, '', '/'); };
+  const finishPayment = () => { setCart([]); setOrderId(null); setReturnToken(null); window.history.pushState({}, '', '/'); };
+  const leavePayment = () => { setOrderId(null); setReturnToken(null); window.history.pushState({}, '', '/'); };
 
-  if (orderId) return <PaymentReturn orderId={orderId} onPaid={finishPayment} onExit={leavePayment} />;
+  if (orderId) return <PaymentReturn orderId={orderId} returnToken={returnToken} onPaid={finishPayment} onExit={leavePayment} />;
 
   return <>
     <div className="announcement"><span className="announcement-sparkle">✦</span> {siteSettings.announcement} <span className="announcement-divider">·</span> Made for Ethiopia <a href="#our-approach">Discover our approach <span>→</span></a></div>

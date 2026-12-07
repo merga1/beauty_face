@@ -1,0 +1,73 @@
+<slide id="migration_priorities">
+  <background color="bg-page"/>
+  <shape type="rect" x="60" y="52" width="40" height="3" fill="primary"/>
+  <text x="60" y="68" width="820" height="42" font="heading" color="primary">Migration priorities</text>
+  <text x="60" y="114" width="960" height="26" font="body" color="text-muted">Four phases. Each gate must pass before the next phase starts.</text>
+
+  <shape type="line" x="60" y="196" width="1160" height="0" stroke="border" stroke-width="2"/>
+  <shape type="ellipse" x="106" y="190" width="12" height="12" fill="primary"/>
+  <shape type="ellipse" x="398" y="190" width="12" height="12" fill="primary"/>
+  <shape type="ellipse" x="690" y="190" width="12" height="12" fill="primary"/>
+  <shape type="ellipse" x="982" y="190" width="12" height="12" fill="primary"/>
+
+  <text x="60" y="160" width="180" height="22" font="caption" color="text-muted">PHASE 0 · NOW</text>
+  <text x="352" y="160" width="180" height="22" font="caption" color="text-muted">PHASE 1 · NEXT</text>
+  <text x="644" y="160" width="180" height="22" font="caption" color="text-muted">PHASE 2 · PILOT</text>
+  <text x="936" y="160" width="180" height="22" font="caption" color="text-muted">PHASE 3 · SCALE</text>
+
+  <shape type="rect" x="60" y="230" width="272" height="286" fill="bg-surface"/>
+  <text x="80" y="250" width="232" height="34" font="strong" color="primary">Repair the environment</text>
+  <text x="80" y="290" width="232" height="24" font="caption" color="terracotta-text">Blocks everything</text>
+  <text x="80" y="326" width="232" height="170" font="body" color="text-body" line-height="1.5">
+    <ul bullet="—">
+      <li>Fix database connection</li>
+      <li>Apply migrations 001–003</li>
+      <li>Correct Supabase URL</li>
+      <li>Bootstrap an admin</li>
+      <li>Confirm health endpoint</li>
+    </ul>
+  </text>
+
+  <shape type="rect" x="352" y="230" width="272" height="286" fill="bg-surface"/>
+  <text x="372" y="250" width="232" height="34" font="strong" color="primary">Prove the money path</text>
+  <text x="372" y="290" width="232" height="24" font="caption" color="terracotta-text">Test credentials only</text>
+  <text x="372" y="326" width="232" height="170" font="body" color="text-body" line-height="1.5">
+    <ul bullet="—">
+      <li>Add Chapa test keys</li>
+      <li>Register webhook URL</li>
+      <li>Test success and failure</li>
+      <li>Test duplicate delivery</li>
+      <li>Pick one deploy target</li>
+    </ul>
+  </text>
+
+  <shape type="rect" x="644" y="230" width="272" height="286" fill="bg-surface"/>
+  <text x="664" y="250" width="232" height="34" font="strong" color="primary">Operate commerce</text>
+  <text x="664" y="290" width="232" height="24" font="caption" color="text-muted">Before real inventory</text>
+  <text x="664" y="326" width="232" height="170" font="body" color="text-body" line-height="1.5">
+    <ul bullet="—">
+      <li>Link auth to orders</li>
+      <li>Reservation expiry</li>
+      <li>Refunds and cancellation</li>
+      <li>Lot and expiry tracking</li>
+      <li>Admin roles</li>
+    </ul>
+  </text>
+
+  <shape type="rect" x="936" y="230" width="284" height="286" fill="bg-surface"/>
+  <text x="956" y="250" width="244" height="34" font="strong" color="primary">Clinical and scale</text>
+  <text x="956" y="290" width="244" height="24" font="caption" color="text-muted">Only with governance</text>
+  <text x="956" y="326" width="244" height="170" font="body" color="text-body" line-height="1.5">
+    <ul bullet="—">
+      <li>Clinician workspace</li>
+      <li>Consent and case records</li>
+      <li>Rider self-service</li>
+      <li>Notifications</li>
+      <li>Monitoring and alerts</li>
+    </ul>
+  </text>
+
+  <shape type="rect" x="60" y="544" width="1160" height="66" fill="primary"/>
+  <text x="86" y="562" width="1110" height="34" font="body" color="white" line-height="1.4"><strong>Sequence rule:</strong> no live payment until Phase 0 passes; no real inventory until Phase 2 controls exist.</text>
+  <text x="1140" y="680" width="80" height="20" font="caption" color="text-muted" align="right">07</text>
+</slide>

@@ -1,0 +1,49 @@
+<slide id="supabase_fix">
+  <background color="bg-page"/>
+  <shape type="rect" x="60" y="52" width="40" height="3" fill="primary"/>
+  <text x="60" y="68" width="800" height="42" font="heading" color="primary">Configure the Supabase URL</text>
+  <text x="60" y="114" width="900" height="26" font="body" color="text-muted">The client expects the project base URL. The REST path belongs in query code, not in the client constructor.</text>
+
+  <shape type="rect" x="60" y="164" width="560" height="150" fill="bg-surface"/>
+  <shape type="rect" x="60" y="164" width="4" height="150" fill="terracotta"/>
+  <text x="86" y="182" width="510" height="24" font="caption" color="terracotta-text">CURRENT VALUE — WRONG</text>
+  <text x="86" y="214" width="510" height="60" font="body" color="primary" line-height="1.4">https://project-ref.supabase.co/rest/v1/</text>
+  <text x="86" y="276" width="510" height="24" font="caption" color="text-muted">Trailing REST path breaks auth endpoint resolution.</text>
+
+  <shape type="rect" x="648" y="164" width="572" height="150" fill="bg-surface"/>
+  <shape type="rect" x="648" y="164" width="4" height="150" fill="sage"/>
+  <text x="674" y="182" width="520" height="24" font="caption" color="sage-text">REQUIRED VALUE — CORRECT</text>
+  <text x="674" y="214" width="520" height="60" font="body" color="primary" line-height="1.4">https://project-ref.supabase.co</text>
+  <text x="674" y="276" width="520" height="24" font="caption" color="text-muted">No path, no trailing slash, matching anon key.</text>
+
+  <text x="60" y="348" width="1160" height="28" font="strong" color="primary">Apply the correction</text>
+
+  <text x="60" y="392" width="270" height="24" font="caption" color="text-muted">STEP 1</text>
+  <text x="60" y="418" width="270" height="80" font="body" color="text-body" line-height="1.4">Copy the project URL from Settings → API. Do not copy the REST endpoint.</text>
+
+  <text x="360" y="392" width="270" height="24" font="caption" color="text-muted">STEP 2</text>
+  <text x="360" y="418" width="270" height="80" font="body" color="text-body" line-height="1.4">Set <strong>VITE_SUPABASE_URL</strong> and <strong>VITE_SUPABASE_ANON_KEY</strong> from the same project.</text>
+
+  <text x="660" y="392" width="270" height="24" font="caption" color="text-muted">STEP 3</text>
+  <text x="660" y="418" width="270" height="80" font="body" color="text-body" line-height="1.4">Rebuild the frontend: Vite inlines these values at build time, not runtime.</text>
+
+  <text x="960" y="392" width="260" height="24" font="caption" color="text-muted">STEP 4</text>
+  <text x="960" y="418" width="260" height="80" font="body" color="text-body" line-height="1.4">Add the site and redirect URLs in Supabase Auth settings, then test sign-in.</text>
+
+  <shape type="line" x="60" y="518" width="1160" height="0" stroke="border" stroke-width="1"/>
+
+  <text x="60" y="540" width="1160" height="26" font="strong" color="primary">Also verify</text>
+  <text x="60" y="574" width="560" height="90" font="body" color="text-body" line-height="1.5">
+    <ul bullet="✓">
+      <li>Anon key belongs to the same project ref</li>
+      <li>Email confirmation and magic-link redirects are allow-listed</li>
+    </ul>
+  </text>
+  <text x="660" y="574" width="560" height="90" font="body" color="text-body" line-height="1.5">
+    <ul bullet="✓">
+      <li>Never place the service-role key in Vite variables</li>
+      <li>Confirm the browser can reach <strong>/auth/v1</strong></li>
+    </ul>
+  </text>
+  <text x="1140" y="680" width="80" height="20" font="caption" color="text-muted" align="right">05</text>
+</slide>

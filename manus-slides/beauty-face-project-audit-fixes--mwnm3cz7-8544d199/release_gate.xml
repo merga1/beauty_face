@@ -1,0 +1,47 @@
+<slide id="release_gate">
+  <background color="bg-page"/>
+  <shape type="rect" x="60" y="52" width="40" height="3" fill="primary"/>
+  <text x="60" y="68" width="820" height="42" font="heading" color="primary">Release gate</text>
+  <text x="60" y="114" width="960" height="26" font="body" color="text-muted">The platform is ready for a closed pilot when all seven checks pass.</text>
+
+  <table x="60" y="166" width="700" height="392" columns="9,3" rows="44,auto,auto,auto,auto,auto,auto,auto" font="body" padding="9 12" header-fill="primary" header-border="1 primary" border-h="1 #D2C9CE">
+    <tr color="white"><td>Gate</td><td>Status</td></tr>
+    <tr><td>Frontend production build</td><td><strong color="sage-text">Pass</strong></td></tr>
+    <tr><td>Backend syntax and route map</td><td><strong color="sage-text">Pass</strong></td></tr>
+    <tr><td>Database connectivity and migrations</td><td><strong color="terracotta-text">Fail</strong></td></tr>
+    <tr><td>Supabase URL and auth callback</td><td><strong color="terracotta-text">Fail</strong></td></tr>
+    <tr><td>Chapa test payment and webhook</td><td><strong color="terracotta-text">Not run</strong></td></tr>
+    <tr><td>Auth-linked order ownership</td><td><strong color="terracotta-text">Missing</strong></td></tr>
+    <tr><td>Single documented deployment target</td><td><strong color="terracotta-text">Open</strong></td></tr>
+  </table>
+
+  <shape type="rect" x="792" y="166" width="428" height="392" fill="bg-surface"/>
+  <text x="816" y="186" width="380" height="24" font="caption" color="text-muted">TARGET ARCHITECTURE</text>
+
+  <shape type="rect" x="816" y="220" width="380" height="46" fill="white" stroke="border" stroke-width="1"/>
+  <text x="832" y="234" width="348" height="24" font="body" color="primary">React storefront and admin</text>
+
+  <shape type="arrow" x="996" y="270" width="12" height="30" fill="primary" head-ratio="0.5"/>
+
+  <shape type="rect" x="816" y="304" width="380" height="46" fill="white" stroke="border" stroke-width="1"/>
+  <text x="832" y="318" width="348" height="24" font="body" color="primary">Express API · JWT + CSRF</text>
+
+  <shape type="arrow" x="996" y="354" width="12" height="30" fill="primary" head-ratio="0.5"/>
+
+  <shape type="rect" x="816" y="388" width="182" height="46" fill="white" stroke="border" stroke-width="1"/>
+  <text x="830" y="402" width="154" height="24" font="body" color="primary">PostgreSQL</text>
+
+  <shape type="rect" x="1014" y="388" width="182" height="46" fill="white" stroke="border" stroke-width="1"/>
+  <text x="1028" y="402" width="154" height="24" font="body" color="primary">Chapa</text>
+
+  <shape type="rect" x="816" y="452" width="380" height="46" fill="white" stroke="border" stroke-width="1"/>
+  <text x="832" y="466" width="348" height="24" font="body" color="primary">Supabase Auth · identity only</text>
+
+  <text x="816" y="516" width="380" height="30" font="caption" color="text-muted">Identity, payments, and commerce data stay in separate trust boundaries.</text>
+
+  <shape type="rect" x="60" y="586" width="1160" height="64" fill="bg-surface"/>
+  <shape type="rect" x="60" y="586" width="4" height="64" fill="primary"/>
+  <text x="86" y="602" width="1110" height="36" font="body" color="text-body" line-height="1.4"><strong>Next action:</strong> restore database connectivity and re-run migrations. That single fix unlocks verification of every remaining gate.</text>
+
+  <text x="1140" y="680" width="80" height="20" font="caption" color="text-muted" align="right">08</text>
+</slide>

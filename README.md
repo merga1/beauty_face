@@ -13,25 +13,29 @@ Beauty Face is an Ethiopia-focused cosmetics storefront and skin-safety platform
 - Review administrator actions in an audit log. Customer contact, delivery details, rider phone numbers, license numbers, callback contacts, and safety reports are encrypted before storage.
 - Review the product requirements, system design, API list, AI plan, MVP roadmap, safety risks, and Addis Ababa/Adama launch plan in `docs/`.
 
-The catalog rows are illustrative demo listings. They are not endorsements, EFDA approvals, or verified stock. Camera analysis, diagnosis, prescription, live chat/video, a rider-facing app, and customer sign-in are not implemented. Admin order fulfillment and rider assignment are available in the admin workspace.
+The catalog rows are illustrative demo listings. They are not endorsements, EFDA approvals, or verified stock. Camera analysis, diagnosis, prescription, live chat/video, and a rider-facing app are not implemented. Customer sign-in is available through Supabase Auth; the API verifies the access token and links signed-in users to their orders (see `docs/auth-policy.md`). Admin order fulfillment and rider assignment are available in the admin workspace.
 
 ## Requirements
 
 - Node.js 22.12 or newer (or 20.19 or newer) and npm.
 - PostgreSQL 15 or newer.
 - A 32-byte base64 key for encrypting customer contact and delivery details.
+- A Supabase project for Auth, using the transaction pooler (port 6543) for PostgreSQL.
 - Optional Chapa **test** private key and webhook secret for checkout integration.
 
 ## Local setup (PowerShell)
 
 1. Create a local PostgreSQL database named `beauty_face`.
-2. Copy `.env.example` to `.env` and set `DATABASE_URL`, `PII_ENCRYPTION_KEY`, and `WEB_ORIGIN`. Keep `.env` out of source control.
-3. Apply both database migrations in order. The first creates the store tables and sample catalog; the second adds the admin console, customer records, delivery settings, rider assignments, articles, and safety reports.
+2. Copy `.env.example` to the root `.env` for **server** settings, and `frontend/.env.example` to `frontend/.env` for **client** settings. Server settings include `DATABASE_URL` (transaction pooler, `postgres.<project-ref>` user, port 6543), `PGSSL=true`, `PII_ENCRYPTION_KEY`, `WEB_ORIGIN`, `SUPABASE_URL`, and `ORDER_RETURN_TOKEN_SECRET`. Client settings are only `VITE_SUPABASE_URL` (project base URL — no `/rest/v1/`, no trailing slash) and `VITE_SUPABASE_ANON_KEY` from the same project. Never put a service-role key in a `VITE_` variable. Keep both `.env` files out of source control.
+3. Apply the database migrations with the tracked runner, then run it again to confirm it reports nothing pending:
 
    ```powershell
-   Get-Content .\database\migrations\001_initial_schema.sql | psql $env:DATABASE_URL
-   Get-Content .\database\migrations\002_admin_console.sql | psql $env:DATABASE_URL
+   node .\backend\check-db.js
+   npm run migrate
+   npm run migrate
    ```
+
+   The runner applies `001`–`004` in order and records each in `schema_migrations`. `004` adds `customers.auth_user_id` for Supabase identity linkage.
 
 4. Set `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_NAME`, and a unique `ADMIN_BOOTSTRAP_PASSWORD` of at least 14 characters in the server environment. Create the first administrator once, then remove the bootstrap password from that environment:
 
@@ -41,10 +45,19 @@ The catalog rows are illustrative demo listings. They are not endorsements, EFDA
 
    Sign in at `http://localhost:5173/admin`. Every active administrator has full access. Existing administrators can add or deactivate other admin accounts from the dashboard.
 
-5. Install dependencies and run the app:
+5. In Supabase → Authentication → URL Configuration, set the Site URL to the deployed site and allow-list both the deployed site and local development:
+
+   ```text
+   https://beautyfaceet.netlify.app
+   https://beautyfaceet.netlify.app/**
+   http://localhost:5173/**
+   ```
+
+6. Install dependencies, rebuild the frontend (Vite inlines `VITE_*` values at build time), and run the app:
 
    ```powershell
    npm install
+   npm run build
    npm run dev
    ```
 
@@ -60,4 +73,4 @@ Use a managed secret store and a managed PostgreSQL service configured for encry
 
 ## MVP status
 
-This is a scaffold for product review and integration work, not a production-ready medical or commerce service. Admin accounts currently share full privileges; there are no fine-grained roles. Payment state remains read-only and must come from Chapa verification. Refund processing, customer sign-in, rider self-service, and clinical workflows are not implemented. Consult `docs/product-plan.md` and `docs/system-design.md` before enabling live orders, medical consultations, image collection, or real payments.
+This is a scaffold for product review and integration work, not a production-ready medical or commerce service. Admin accounts currently share full privileges; there are no fine-grained roles. Payment state remains read-only and must come from Chapa verification. Refund processing, rider self-service, and clinical workflows are not implemented. Chapa test credentials, the Supabase redirect allow-list, and a single deployment target must be confirmed before a closed pilot. Consult `docs/product-plan.md` and `docs/system-design.md` before enabling live orders, medical consultations, image collection, or real payments.

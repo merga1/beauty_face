@@ -22,6 +22,13 @@ services:
       - key: DATABASE_URL
         sync: false
 
+      # Remote database TLS is mandatory. Set reject-unauthorized=false unless
+      # the deployment host provides and trusts the CA chain.
+      - key: PGSSL
+        value: 'true'
+      - key: PGSSL_REJECT_UNAUTHORIZED
+        value: 'false'
+
       - key: WEB_ORIGIN
         value: https://beauty-face.onrender.com
 
@@ -45,3 +52,13 @@ services:
         value: https://jmxuxtqmovbidltohsdp.supabase.co
       - key: VITE_SUPABASE_ANON_KEY
         value: eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImpteHV4dHFtb3ZiaWRsdG9oc2RwIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQwNDE0NjQsImV4cCI6MjEwOTYxNzQ2NH0.uUvM8uVruaqbXvAF4f-_A5rUU78Pk4Ccv5P2pVnUZbY
+
+      # Server-side Supabase Auth configuration. Never prefix these with VITE_.
+      - key: SUPABASE_URL
+        value: https://jmxuxtqmovbidltohsdp.supabase.co
+      - key: SUPABASE_JWT_SECRET
+        sync: false # legacy HS256 projects only
+      - key: SUPABASE_SERVICE_ROLE_KEY
+        sync: false # Admin API user revocation only
+      - key: ORDER_RETURN_TOKEN_SECRET
+        sync: false # long random HMAC secret for guest payment-return tokens

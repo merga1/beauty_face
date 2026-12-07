@@ -1,0 +1,49 @@
+<slide id="postgres_fix">
+  <background color="bg-page"/>
+  <shape type="rect" x="60" y="52" width="40" height="3" fill="primary"/>
+  <text x="60" y="68" width="800" height="42" font="heading" color="primary">Fix PostgreSQL — in this order</text>
+  <text x="60" y="114" width="900" height="26" font="body" color="text-muted">Diagnose from the outside in. Do not change application code until the connection itself succeeds.</text>
+
+  <shape type="line" x="82" y="196" width="0" height="410" stroke="border" stroke-width="2"/>
+
+  <shape type="ellipse" x="68" y="176" width="28" height="28" fill="primary"/>
+  <text x="68" y="176" width="28" height="28" font="caption" color="white" align="center" anchor="middle">1</text>
+  <text x="112" y="172" width="560" height="26" font="strong" color="primary">Validate the connection string</text>
+  <text x="112" y="202" width="560" height="48" font="body" color="text-body" line-height="1.4">Confirm host, port, user <strong>postgres.&lt;project-ref&gt;</strong>, and a percent-encoded password. Remove quotes, spaces, and a duplicated <strong>postgresql://</strong>.</text>
+
+  <shape type="ellipse" x="68" y="264" width="28" height="28" fill="primary"/>
+  <text x="68" y="264" width="28" height="28" font="caption" color="white" align="center" anchor="middle">2</text>
+  <text x="112" y="260" width="560" height="26" font="strong" color="primary">Test reachability before the app</text>
+  <text x="112" y="290" width="560" height="48" font="body" color="text-body" line-height="1.4">Run <strong>node backend/check-db.js</strong>. Timeout means network, allowlist, or pooler port; an auth error means credentials.</text>
+
+  <shape type="ellipse" x="68" y="352" width="28" height="28" fill="primary"/>
+  <text x="68" y="352" width="28" height="28" font="caption" color="white" align="center" anchor="middle">3</text>
+  <text x="112" y="348" width="560" height="26" font="strong" color="primary">Confirm TLS behaviour</text>
+  <text x="112" y="378" width="560" height="48" font="body" color="text-body" line-height="1.4">Supabase requires TLS. Keep SSL on for remote hosts and enable certificate verification where the provider supplies a CA.</text>
+
+  <shape type="ellipse" x="68" y="440" width="28" height="28" fill="primary"/>
+  <text x="68" y="440" width="28" height="28" font="caption" color="white" align="center" anchor="middle">4</text>
+  <text x="112" y="436" width="560" height="26" font="strong" color="primary">Run the migration runner</text>
+  <text x="112" y="466" width="560" height="48" font="body" color="text-body" line-height="1.4"><strong>npm run migrate</strong> applies 001–003 in order and records each file in <strong>schema_migrations</strong>. Re-run it to confirm idempotency.</text>
+
+  <shape type="ellipse" x="68" y="528" width="28" height="28" fill="primary"/>
+  <text x="68" y="528" width="28" height="28" font="caption" color="white" align="center" anchor="middle">5</text>
+  <text x="112" y="524" width="560" height="26" font="strong" color="primary">Verify readiness, then data</text>
+  <text x="112" y="554" width="560" height="48" font="body" color="text-body" line-height="1.4"><strong>GET /api/health</strong> must return <strong>200</strong> with database connected. Then confirm <strong>/api/products</strong> returns the seeded catalog.</text>
+
+  <shape type="rect" x="720" y="170" width="500" height="416" fill="bg-surface"/>
+  <text x="748" y="190" width="444" height="24" font="caption" color="text-muted">CONNECTION STRING ANATOMY</text>
+  <text x="748" y="222" width="444" height="150" font="body" color="primary" line-height="1.7">
+    <p>postgresql://postgres.PROJECT_REF:</p>
+    <p>PASSWORD@aws-1-eu-west-1.pooler.</p>
+    <p>supabase.com:6543/postgres</p>
+  </text>
+  <shape type="line" x="748" y="392" width="444" height="0" stroke="border" stroke-width="1"/>
+  <text x="748" y="412" width="444" height="160" font="body" color="text-body" line-height="1.5">
+    <p><strong color="terracotta-text">Port 6543</strong> is the transaction pooler: correct for this stateless API.</p>
+    <p><strong color="terracotta-text">Port 5432</strong> is direct or session mode and can exhaust connections on serverless hosts.</p>
+  </text>
+
+  <text x="60" y="640" width="1160" height="26" font="caption" color="text-muted">Never print the password in logs or commit the resolved connection string.</text>
+  <text x="1140" y="680" width="80" height="20" font="caption" color="text-muted" align="right">04</text>
+</slide>

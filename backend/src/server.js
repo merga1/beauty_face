@@ -25,7 +25,7 @@ app.set('trust proxy', 1);
 app.use(helmet({
   contentSecurityPolicy: false, // Allow inline styles and external scripts like Vite builds
 }));
-app.use(cors({ origin: origins, credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type', 'X-CSRF-Token'] }));
+app.use(cors({ origin: origins, credentials: true, methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'], allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Authorization', 'X-Order-Token'] }));
 app.use('/api/webhooks', express.raw({ type: 'application/json', limit: '64kb' }), webhooksRouter);
 const jsonParser = express.json({ limit: '32kb' });
 // Product create/update can include a base64-encoded image, so those routes get

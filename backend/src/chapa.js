@@ -1,6 +1,6 @@
 const baseUrl = () => (process.env.CHAPA_API_BASE || 'https://api.chapa.global/v2').replace(/\/$/, '');
 
-export async function initializeHostedPayment({ amountCents, merchantReference, orderId }) {
+export async function initializeHostedPayment({ amountCents, merchantReference, orderId, returnToken }) {
   const key = process.env.CHAPA_PRIVATE_KEY;
   if (!key) {
     const error = new Error('Chapa checkout is not configured. Add a Chapa test private key on the server.');
@@ -19,7 +19,8 @@ export async function initializeHostedPayment({ amountCents, merchantReference, 
       amount: amountCents,
       currency: 'ETB',
       merchant_reference: merchantReference,
-      return_url: `${process.env.WEB_ORIGIN}/checkout/return?order=${encodeURIComponent(orderId)}`,
+      return_url: `${process.env.WEB_ORIGIN}/checkout/return?order=${encodeURIComponent(orderId)}` +
+        (returnToken ? `&token=${encodeURIComponent(returnToken)}` : ''),
       meta: { order_id: orderId },
       customization: { title: 'Beauty Face order', description: `Order ${orderId}` },
     }),

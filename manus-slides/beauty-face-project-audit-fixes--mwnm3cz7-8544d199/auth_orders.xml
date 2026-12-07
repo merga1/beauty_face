@@ -1,0 +1,69 @@
+<slide id="auth_orders">
+  <background color="bg-page"/>
+  <shape type="rect" x="60" y="52" width="40" height="3" fill="primary"/>
+  <text x="60" y="68" width="820" height="42" font="heading" color="primary">Connect customer auth to orders</text>
+  <text x="60" y="114" width="980" height="26" font="body" color="text-muted">Supabase proves identity. The Express API must verify that proof and own the customer-to-order relationship.</text>
+
+  <shape type="rect" x="60" y="166" width="186" height="92" fill="bg-surface"/>
+  <shape type="rect" x="60" y="166" width="186" height="3" fill="sage"/>
+  <icon name="user" x="80" y="186" width="20" height="20" color="primary"/>
+  <text x="108" y="184" width="128" height="24" font="strong" color="primary">Browser</text>
+  <text x="80" y="216" width="152" height="34" font="caption" color="text-body">Holds session</text>
+
+  <shape type="arrow" x="246" y="206" width="42" height="12" fill="sage" head-ratio="0.5"/>
+  <text x="240" y="222" width="60" height="20" font="caption" color="text-muted">JWT</text>
+
+  <shape type="rect" x="292" y="166" width="186" height="92" fill="bg-surface"/>
+  <shape type="rect" x="292" y="166" width="186" height="3" fill="sage"/>
+  <icon name="lock" x="312" y="186" width="20" height="20" color="primary"/>
+  <text x="340" y="184" width="128" height="24" font="strong" color="primary">Supabase Auth</text>
+  <text x="312" y="216" width="152" height="34" font="caption" color="text-body">Issues signed access token</text>
+
+  <shape type="arrow" x="478" y="206" width="42" height="12" fill="sage" head-ratio="0.5"/>
+  <text x="470" y="222" width="60" height="20" font="caption" color="text-muted">Bearer</text>
+
+  <shape type="rect" x="524" y="166" width="196" height="92" fill="bg-surface"/>
+  <shape type="rect" x="524" y="166" width="196" height="3" fill="primary"/>
+  <icon name="server" x="544" y="186" width="20" height="20" color="primary"/>
+  <text x="572" y="184" width="136" height="24" font="strong" color="primary">Express API</text>
+  <text x="544" y="216" width="164" height="34" font="caption" color="text-body">Verifies JWT, extracts sub</text>
+
+  <shape type="arrow" x="720" y="206" width="42" height="12" fill="sage" head-ratio="0.5"/>
+
+  <shape type="rect" x="766" y="166" width="196" height="92" fill="bg-surface"/>
+  <shape type="rect" x="766" y="166" width="196" height="3" fill="primary"/>
+  <icon name="database" x="786" y="186" width="20" height="20" color="primary"/>
+  <text x="814" y="184" width="136" height="24" font="strong" color="primary">customers</text>
+  <text x="786" y="216" width="164" height="34" font="caption" color="text-body">auth_user_id column</text>
+
+  <shape type="arrow" x="962" y="206" width="42" height="12" fill="sage" head-ratio="0.5"/>
+
+  <shape type="rect" x="1008" y="166" width="212" height="92" fill="bg-surface"/>
+  <shape type="rect" x="1008" y="166" width="212" height="3" fill="sage"/>
+  <icon name="package" x="1028" y="186" width="20" height="20" color="primary"/>
+  <text x="1056" y="184" width="148" height="24" font="strong" color="primary">orders</text>
+  <text x="1028" y="216" width="180" height="34" font="caption" color="text-body">Owned, queryable, auditable</text>
+
+  <text x="60" y="296" width="1160" height="26" font="strong" color="primary">Implementation sequence</text>
+
+  <text x="60" y="336" width="270" height="22" font="caption" color="text-muted">1 · SCHEMA</text>
+  <text x="60" y="360" width="270" height="96" font="body" color="text-body" line-height="1.4">Add <strong>auth_user_id UUID UNIQUE</strong> to <strong>customers</strong>. Keep the phone hash as a merge signal, not the identity.</text>
+
+  <text x="360" y="336" width="270" height="22" font="caption" color="text-muted">2 · VERIFY</text>
+  <text x="360" y="360" width="270" height="96" font="body" color="text-body" line-height="1.4">Validate the bearer token against Supabase JWKS in Express middleware. Reject missing or expired tokens.</text>
+
+  <text x="660" y="336" width="270" height="22" font="caption" color="text-muted">3 · LINK</text>
+  <text x="660" y="360" width="270" height="96" font="body" color="text-body" line-height="1.4">On first order, upsert the customer by <strong>auth_user_id</strong>. Prompt to merge an existing phone record.</text>
+
+  <text x="960" y="336" width="260" height="22" font="caption" color="text-muted">4 · AUTHORIZE</text>
+  <text x="960" y="360" width="260" height="96" font="body" color="text-body" line-height="1.4">Scope order reads and payment status to the owner. Guest checkout uses a signed return token.</text>
+
+  <shape type="rect" x="60" y="486" width="1160" height="120" fill="bg-surface"/>
+  <shape type="rect" x="60" y="486" width="4" height="120" fill="terracotta"/>
+  <text x="86" y="504" width="1110" height="24" font="caption" color="terracotta-text">DECISION REQUIRED</text>
+  <text x="86" y="532" width="1110" height="60" font="body" color="text-body" line-height="1.5">
+    <p>Choose whether an account is required to order. If guests remain allowed, keep the encrypted phone record and add a signed payment-return token so an order UUID alone cannot reveal payment state.</p>
+  </text>
+
+  <text x="1140" y="680" width="80" height="20" font="caption" color="text-muted" align="right">06</text>
+</slide>
