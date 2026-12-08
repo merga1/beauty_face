@@ -174,9 +174,11 @@ export function AuthDialog({ onClose, onSuccess, initialMode = 'login' }) {
  * AccountMenu — a small header button that shows the user's initial when
  * signed in, or an "Account" link that opens the auth dialog when signed out.
  */
-export function AccountMenu({ onOpenAuth }) {
-  const { user, signOut } = useAuth();
+export function AccountMenu({ onOpenAuth, onOpenOrders }) {
+  const { user, loading, signOut } = useAuth();
   const [open, setOpen] = useState(false);
+
+  if (loading) return null;
 
   if (!user) {
     return (
@@ -211,7 +213,7 @@ export function AccountMenu({ onOpenAuth }) {
       {open && (
         <div
           style={{
-            position: 'absolute', top: 44, right: 0, minWidth: 160,
+            position: 'absolute', top: 44, right: 0, minWidth: 180,
             background: '#fff', border: '1px solid #eee', borderRadius: 8,
             boxShadow: '0 4px 16px rgba(0,0,0,0.08)', padding: '8px 0', zIndex: 100,
           }}
@@ -219,6 +221,18 @@ export function AccountMenu({ onOpenAuth }) {
           <div style={{ padding: '8px 16px', borderBottom: '1px solid #f0f0f0' }}>
             <small style={{ color: '#666' }}>{user.email}</small>
           </div>
+          {onOpenOrders && (
+            <button
+              onClick={() => { onOpenOrders(); setOpen(false); }}
+              style={{
+                display: 'block', width: '100%', textAlign: 'left',
+                padding: '10px 16px', background: 'none', border: 'none',
+                cursor: 'pointer', fontSize: '0.9rem', borderBottom: '1px solid #f5f5f5',
+              }}
+            >
+              My orders
+            </button>
+          )}
           <button
             onClick={() => { signOut(); setOpen(false); }}
             style={{

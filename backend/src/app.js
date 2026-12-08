@@ -50,7 +50,7 @@ export function createApp({ serveStatic = false } = {}) {
   app.use('/api/admin/auth/login', rateLimit({ windowMs: 15 * 60_000, limit: 8, standardHeaders: 'draft-7', legacyHeaders: false }));
   app.use('/api/admin', adminRouter);
   app.use('/api/consultation-requests', rateLimit({ windowMs: 60 * 60_000, limit: 8, standardHeaders: 'draft-7', legacyHeaders: false }));
-  app.use('/api/orders', rateLimit({ windowMs: 60 * 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false }));
+  app.post('/api/orders', rateLimit({ windowMs: 60 * 60_000, limit: 10, standardHeaders: 'draft-7', legacyHeaders: false }));
   app.use('/api/safety-reports', rateLimit({ windowMs: 60 * 60_000, limit: 5, standardHeaders: 'draft-7', legacyHeaders: false }));
 
   app.get('/api/health', async (_req, res) => {
@@ -83,7 +83,16 @@ export function createApp({ serveStatic = false } = {}) {
 
   app.use((_req, res) => res.status(404).json({ error: 'Not found.' }));
   app.use((error, _req, res, _next) => {
-    const status = Number(error.status) || (error.code === '23505' ? 409 : 500);
+    if (error.code === '23505') {
+      return res.status(409).json({ error: 'A record with that unique value already exists.' });
+    }
+    if (error.code === '23503') {
+      return res.status(409).json({ error: 'This record is still referenced by other data.' });
+    }
+    if (error.code === '22P02') {
+      return res.status(400).json({ error: 'Invalid identifier or value format.' });
+    }
+    const status = Number(error.status) || 500;
     if (status >= 500) console.error('Request failed:', error.message);
     res.status(status).json({ error: status >= 500 ? 'The request could not be completed.' : error.message });
   });

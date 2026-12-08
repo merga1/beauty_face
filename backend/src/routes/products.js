@@ -6,7 +6,7 @@ export const productsRouter = Router();
 const productFields = `id, slug, name, brand, category, description, price_cents,
   skin_types, concerns, ingredients, how_to_use, warnings, supplier_verification,
   expiry_information, sample_listing, stock_count,
-  CASE WHEN image_data IS NOT NULL THEN '/api/products/' || slug || '/image' END AS image_url`;
+  CASE WHEN image_data IS NOT NULL THEN '/api/products/' || slug || '/image' || COALESCE('?v=' || extract(epoch from image_updated_at)::bigint::text, '') END AS image_url`;
 
 productsRouter.get('/', async (req, res, next) => {
   try {

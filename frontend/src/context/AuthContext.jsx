@@ -74,11 +74,10 @@ export function AuthProvider({ children }) {
     signOut,
   };
 
-  // Don't render children until we know whether the user is authenticated.
-  // This prevents a brief flash of protected content to unauthenticated users.
+  // Render public storefront immediately; auth-gated components check `loading` / `session`.
   return (
     <AuthContext.Provider value={value}>
-      {!loading && children}
+      {children}
     </AuthContext.Provider>
   );
 }

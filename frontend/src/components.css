@@ -4,3 +4,19 @@
 .checkout-price-breakdown .estimate-total{border-top:1px solid #eee7e0;padding-top:10px;margin-top:2px;color:#4f414b}
 .checkout-price-breakdown .estimate-total strong{font-size:17px;font-weight:700;color:#4f414b}
 .article-dialog{max-height:min(78vh,760px);overflow:auto;padding:4px 5px 8px}.article-dialog h2{font:500 clamp(31px,4vw,44px)/1.1 Georgia,serif;color:#332e30;margin:15px 0}.article-dialog-excerpt{font:italic 19px/1.6 Georgia,serif;color:#786a71;border-bottom:1px solid #e9e0e5;padding-bottom:18px}.article-dialog-body{white-space:pre-wrap;font-size:17px;line-height:1.85;color:#645d58}.article-dialog>small{display:block;margin-top:23px;color:#93867e;font-size:14px}.checkout-form textarea{width:100%;border:1px solid #ded8d2;border-radius:3px;padding:11px;font:16px/1.5 Arial,sans-serif;color:#38322e;background:#fff;resize:vertical}.safety-report-link{margin-top:10px;display:inline-flex}.checkout-form .consent-check{display:flex;grid-template-columns:auto 1fr;align-items:start;gap:9px}.checkout-form .consent-check input{width:15px;height:15px;margin-top:2px;accent-color:#78586e}.checkout-form .consent-check span{font-size:15px;line-height:1.5;color:#756c66}
+.product-photo-box{height:218px;width:100%;background:#f3ede6;overflow:hidden;display:grid;place-items:center}
+.product-photo{width:100%;height:100%;object-fit:cover;display:block}
+.cart-thumb{height:106px;border-radius:3px}
+.detail-photo{height:290px;border-radius:3px;position:sticky;top:0}
+.verified-dot.is-verified{background:#e8efe5;color:#526d4b}
+.verified-dot.is-rejected{background:#f3e8e5;color:#945e52}
+.add-button:disabled,.primary-button:disabled{opacity:.55;cursor:not-allowed;transform:none}
+.orders-list{display:grid;gap:12px;margin-top:16px}
+.order-history-card{border:1px solid #e7dfd8;border-radius:4px;background:#fff;padding:14px 16px}
+.order-history-head{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border-bottom:1px solid #f2ece6;padding-bottom:10px;margin-bottom:10px}
+.order-history-head small{display:block;color:#8a7f77;font-size:12px;margin-top:4px}
+.order-history-meta{text-align:right;display:grid;gap:4px;justify-items:end}
+.order-status-pill{display:inline-block;background:#f3eee1;color:#755f39;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:700;text-transform:capitalize}
+.order-history-items{margin:0;padding-left:18px;color:#665c56;font-size:14px;line-height:1.6}
+@media(max-width:760px){.product-photo-box{height:170px}.cart-thumb{height:88px}.detail-photo{position:relative;height:210px}}
+@media(max-width:390px){.product-photo-box{height:147px}}

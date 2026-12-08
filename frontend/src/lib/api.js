@@ -9,9 +9,13 @@ const API = import.meta.env.VITE_API_BASE ?? '';
  */
 export async function apiFetch(path, options = {}) {
   const headers = new Headers(options.headers || {});
-  const { data } = await supabase.auth.getSession();
-  if (data?.session?.access_token) {
-    headers.set('Authorization', `Bearer ${data.session.access_token}`);
+  try {
+    const { data } = await supabase.auth.getSession();
+    if (data?.session?.access_token) {
+      headers.set('Authorization', `Bearer ${data.session.access_token}`);
+    }
+  } catch {
+    // Continue as guest if Supabase client session lookup fails.
   }
   return fetch(`${API}${path}`, { ...options, headers });
 }

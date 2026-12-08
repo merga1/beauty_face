@@ -17,7 +17,7 @@ const IMAGE_DATA_URL = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+
 const PRODUCT_RETURNING = `id, seller_id, slug, name, brand, category, description, price_cents,
   skin_types, concerns, ingredients, how_to_use, warnings, supplier_verification,
   expiry_information, sample_listing, published, stock_count, created_at, updated_at,
-  CASE WHEN image_data IS NOT NULL THEN '/api/products/' || slug || '/image' END AS image_url`;
+  CASE WHEN image_data IS NOT NULL THEN '/api/admin/products/' || id || '/image' || COALESCE('?v=' || extract(epoch from image_updated_at)::bigint::text, '') END AS image_url`;
 
 function looksLikeImage(buffer, mime) {
   if (mime === 'image/jpeg') return buffer[0] === 0xff && buffer[1] === 0xd8;
@@ -151,11 +151,27 @@ adminRouter.get('/products', async (_req, res, next) => {
       `SELECT p.id, p.seller_id, p.slug, p.name, p.brand, p.category, p.description, p.price_cents,
          p.skin_types, p.concerns, p.ingredients, p.how_to_use, p.warnings, p.supplier_verification,
          p.expiry_information, p.sample_listing, p.published, p.stock_count, p.created_at, p.updated_at,
-         CASE WHEN p.image_data IS NOT NULL THEN '/api/products/' || p.slug || '/image' END AS image_url,
+         CASE WHEN p.image_data IS NOT NULL THEN '/api/admin/products/' || p.id || '/image' || COALESCE('?v=' || extract(epoch from p.image_updated_at)::bigint::text, '') END AS image_url,
          s.display_name AS seller_name
        FROM products p LEFT JOIN sellers s ON s.id = p.seller_id ORDER BY p.updated_at DESC LIMIT 500`,
     );
     res.json({ products: rows.map((product) => ({ ...product, priceEtb: Number(product.price_cents) / 100 })) });
+  } catch (error) { next(error); }
+});
+
+adminRouter.get('/products/:id/image', async (req, res, next) => {
+  try {
+    checkId(req.params.id);
+    const { rows } = await pool.query(
+      'SELECT image_data, image_mime, image_updated_at FROM products WHERE id = $1 LIMIT 1',
+      [req.params.id],
+    );
+    const row = rows[0];
+    if (!row || !row.image_data) return res.status(404).json({ error: 'Image not found.' });
+    res.set('Content-Type', row.image_mime || 'image/jpeg');
+    res.set('Cache-Control', 'private, max-age=300');
+    if (row.image_updated_at) res.set('Last-Modified', new Date(row.image_updated_at).toUTCString());
+    res.send(row.image_data);
   } catch (error) { next(error); }
 });
 
@@ -208,6 +224,28 @@ adminRouter.patch('/products/:id', async (req, res, next) => {
         slug: product.slug, published: product.published,
         imageAdded: Boolean(product.image.data), imageRemoved: product.image.remove,
       });
+      return rows[0];
+    });
+    res.json({ product: { ...result, priceEtb: Number(result.price_cents) / 100 } });
+  } catch (error) { next(error); }
+});
+
+adminRouter.patch('/products/:id/visibility', async (req, res, next) => {
+  try {
+    checkId(req.params.id);
+    const published = req.body?.published;
+    if (typeof published !== 'boolean') fail('Choose whether the product should be published.');
+    const result = await transaction(async (client) => {
+      const existing = await client.query('SELECT id, slug, supplier_verification, sample_listing FROM products WHERE id=$1 FOR UPDATE', [req.params.id]);
+      if (!existing.rows[0]) fail('Product not found.', 404);
+      if (published && !existing.rows[0].sample_listing && existing.rows[0].supplier_verification !== 'verified') {
+        fail('Verify the supplier before publishing a real product listing.', 409);
+      }
+      const { rows } = await client.query(
+        `UPDATE products SET published=$1, updated_at=now() WHERE id=$2 RETURNING ${PRODUCT_RETURNING}`,
+        [published, req.params.id],
+      );
+      await recordAdminAudit(client, req.admin.id, published ? 'publish' : 'unpublish', 'product', req.params.id, { slug: rows[0].slug });
       return rows[0];
     });
     res.json({ product: { ...result, priceEtb: Number(result.price_cents) / 100 } });
@@ -322,14 +360,15 @@ adminRouter.patch('/doctors/:id', async (req, res, next) => {
         `UPDATE doctors SET display_name=$1, license_status=$2, specialties=$3, languages=$4,
           license_ciphertext=CASE WHEN $5='' THEN license_ciphertext ELSE $6 END,
           verified_at=CASE WHEN $2='verified' THEN COALESCE(verified_at,now()) ELSE NULL END
-         WHERE id=$7 RETURNING id, display_name, license_status, specialties, languages, created_at, verified_at`,
+         WHERE id=$7 RETURNING id, display_name, license_ciphertext, license_status, specialties, languages, created_at, verified_at`,
         [name, status, specialties, languages, licenseNumber, licenseNumber ? encryptPII({ licenseNumber }) : null, req.params.id],
       );
       if (!rows[0]) fail('Clinician not found.', 404);
       await recordAdminAudit(client, req.admin.id, 'update', 'doctor', req.params.id, { licenseStatus: status });
       return rows[0];
     });
-    res.json({ doctor: result });
+    const storedLicense = safeDecrypt(result.license_ciphertext)?.licenseNumber || '';
+    res.json({ doctor: { ...result, license_ciphertext: undefined, licenseMasked: storedLicense ? `••••${storedLicense.slice(-4)}` : '' } });
   } catch (error) { next(error); }
 });
 
@@ -473,14 +512,15 @@ adminRouter.patch('/riders/:id', async (req, res, next) => {
       const { rows } = await client.query(
         `UPDATE delivery_riders SET display_name=$1,vehicle_type=$2,status=$3,
           phone_ciphertext=CASE WHEN $4='' THEN phone_ciphertext ELSE $5 END,updated_at=now()
-         WHERE id=$6 RETURNING id,display_name,vehicle_type,status,created_at`,
+         WHERE id=$6 RETURNING id,display_name,phone_ciphertext,vehicle_type,status,created_at`,
         [displayName, vehicleType, status, phone, phone ? encryptPII({ phone }) : null, req.params.id],
       );
       if (!rows[0]) fail('Rider not found.', 404);
       await recordAdminAudit(client, req.admin.id, 'update', 'delivery_rider', req.params.id, { status, vehicleType });
       return rows[0];
     });
-    res.json({ rider: { ...rider, phone: phone || '' } });
+    const decryptedPhone = safeDecrypt(rider.phone_ciphertext)?.phone || '';
+    res.json({ rider: { ...rider, phone_ciphertext: undefined, phone: decryptedPhone } });
   } catch (error) { next(error); }
 });
 

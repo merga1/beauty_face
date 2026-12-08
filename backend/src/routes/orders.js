@@ -255,13 +255,15 @@ ordersRouter.get('/:id/payment-status', async (req, res, next) => {
   // An order UUID alone must never reveal payment state. Signed-in users must
   // own the order; guests must present the short-lived token from their return URL.
   const returnToken = req.headers['x-order-token'] || req.query.token;
+  const hasValidReturnToken = verifyOrderReturnToken(returnToken, orderId);
   const params = [orderId];
   let ownerClause = '';
-  if (req.user) {
+  if (!hasValidReturnToken) {
+    if (!req.user) {
+      return res.status(401).json({ error: 'Sign in or use your checkout return link to view this payment.' });
+    }
     ownerClause = 'AND c.auth_user_id = $2';
     params.push(req.user.sub);
-  } else if (!verifyOrderReturnToken(returnToken, orderId)) {
-    return res.status(401).json({ error: 'Sign in or use your checkout return link to view this payment.' });
   }
   try {
     const { rows } = await pool.query(

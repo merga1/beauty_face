@@ -84,13 +84,23 @@ function toInitial(type, item) {
   return item;
 }
 
-function ProductImageUpload({ currentImageUrl, image, removeImage, onChange, onRemove, onRestore }) {
+function ProductImageUpload({ currentImageUrl, image, removeImage, onChange, onRemove, onRestore, onError }) {
   const inputRef = useRef(null);
   const preview = image || (removeImage ? null : currentImageUrl);
   const handleFile = (event) => {
     const file = event.target.files?.[0];
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) { alert('Image must be 5 MB or smaller.'); return; }
+    if (!['image/jpeg', 'image/png', 'image/webp', 'image/gif'].includes(file.type)) {
+      onError?.('Upload a JPEG, PNG, WebP, or GIF image.');
+      event.target.value = '';
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      onError?.('Image must be 5 MB or smaller (under 3 MB recommended for Vercel).');
+      event.target.value = '';
+      return;
+    }
+    onError?.('');
     const reader = new FileReader();
     reader.onload = (e) => onChange(e.target.result);
     reader.readAsDataURL(file);
@@ -156,12 +166,13 @@ function RecordEditor({ type, item, sellers, onSave, onClose }) {
         <div className="admin-form-grid">
           {type === 'products' && (
             <ProductImageUpload
-              currentImageUrl={item?.image_url ? `${import.meta.env.VITE_API_BASE ?? ''}${item.image_url}` : null}
+              currentImageUrl={item?.image_url ? `${API}${item.image_url}` : null}
               image={imageDataUrl}
               removeImage={removeImage}
               onChange={(dataUrl) => { setImageDataUrl(dataUrl); setRemoveImage(false); }}
               onRemove={() => { setImageDataUrl(null); setRemoveImage(true); }}
               onRestore={() => { setImageDataUrl(null); setRemoveImage(false); }}
+              onError={setError}
             />
           )}
           {fields.map((field) => <label key={field.key} className={`admin-field ${field.type === 'textarea' ? 'field-wide' : ''} ${field.type === 'checkbox' ? 'field-checkbox' : ''}`}>
@@ -349,6 +360,15 @@ export default function AdminApp() {
     } catch (error) { setPageError(error.message); }
   };
 
+  const toggleProductVisibility = async (item) => {
+    const nextPublished = !item.published;
+    try {
+      await request(`/api/admin/products/${item.id}/visibility`, { method: 'PATCH', body: JSON.stringify({ published: nextPublished }) });
+      setNotice(nextPublished ? 'Product published to the storefront.' : 'Product unpublished from the storefront.');
+      await refresh();
+    } catch (error) { setPageError(error.message); }
+  };
+
   const toggleAdministrator = async (item, isActive) => {
     try {
       await request(`/api/admin/administrators/${item.id}`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
@@ -395,7 +415,7 @@ export default function AdminApp() {
         {loading && <div className="admin-loading-line"><span/>Loading {titles[section].toLowerCase()}…</div>}
 
         {section === 'overview' && <OverviewPage overview={overview} onNavigate={setSection} loading={loading} />}
-        {section === 'products' && <ProductsPage rows={filteredRows} onCreate={() => openEditor('products')} onEdit={(item) => openEditor('products', item)} onDelete={(item) => removeRecord(`/api/admin/products/${item.id}`, `Unpublish ${item.name}?`, 'Product removed from the storefront.')}/>}
+        {section === 'products' && <ProductsPage rows={filteredRows} onCreate={() => openEditor('products')} onEdit={(item) => openEditor('products', item)} onToggleVisibility={toggleProductVisibility} onDelete={(item) => removeRecord(`/api/admin/products/${item.id}`, `Permanently delete ${item.name}? This cannot be undone.`, 'Product deleted permanently.')}/>}
         {section === 'sellers' && <SellersPage rows={filteredRows} onCreate={() => openEditor('sellers')} onEdit={(item) => openEditor('sellers', item)} onDelete={(item) => removeRecord(`/api/admin/sellers/${item.id}`, `Suspend ${item.display_name}?`, 'Seller suspended.')}/>}
         {section === 'doctors' && <DoctorsPage rows={filteredRows} onCreate={() => openEditor('doctors')} onEdit={(item) => openEditor('doctors', item)} onDelete={(item) => removeRecord(`/api/admin/doctors/${item.id}`, `Suspend ${item.display_name}?`, 'Clinician suspended.')}/>}
         {section === 'riders' && <RidersPage rows={filteredRows} onCreate={() => openEditor('riders')} onEdit={(item) => openEditor('riders', item)} onDelete={(item) => removeRecord(`/api/admin/riders/${item.id}`, `Suspend ${item.displayName}?`, 'Delivery rider suspended.')}/>}
@@ -444,8 +464,7 @@ function EmptyTable({ columns, children }) {
   return children.length ? children : <tr><td className="empty-table" colSpan={columns}>Nothing here yet. Use the action above to add your first record.</td></tr>;
 }
 
-function ProductsPage({ rows, onCreate, onEdit, onDelete }) {
-  const API = import.meta.env.VITE_API_BASE ?? '';
+function ProductsPage({ rows, onCreate, onEdit, onToggleVisibility, onDelete }) {
   return <><PageTitle kicker="CATALOG MANAGEMENT" title="Products" subtitle="Control product information, stock, verification, and storefront visibility." action={<button className="admin-button primary" onClick={onCreate}>＋ Add product</button>}/>
     <div className="admin-table-wrap"><table><thead><tr><th>Image</th><th>Product</th><th>Category</th><th>Price</th><th>Stock</th><th>Supplier</th><th>Visibility</th><th/></tr></thead><tbody><EmptyTable columns={8} children={rows.map((item) => <tr key={item.id}>
       <td><div className="product-thumb-wrap">{item.image_url ? <img src={`${API}${item.image_url}`} alt={item.name} className="product-thumb" /> : <span className="product-thumb-placeholder">🖼</span>}</div></td>
@@ -453,7 +472,7 @@ function ProductsPage({ rows, onCreate, onEdit, onDelete }) {
       <td>{item.category}</td><td>{amount(item.price_cents)}</td><td>{item.stock_count}</td>
       <td><StatusPill>{item.supplier_verification}</StatusPill></td>
       <td><StatusPill>{item.published ? 'published' : 'draft'}</StatusPill></td>
-      <td className="row-actions"><button onClick={() => onEdit(item)}>Edit</button><button className="danger-link" onClick={() => onDelete(item)}>Unpublish</button></td>
+      <td className="row-actions"><button onClick={() => onEdit(item)}>Edit</button><button onClick={() => onToggleVisibility(item)}>{item.published ? 'Unpublish' : 'Publish'}</button><button className="danger-link" onClick={() => onDelete(item)}>Delete</button></td>
     </tr>)}/></tbody></table></div>
   </>;
 }
@@ -480,6 +499,7 @@ function OrdersPage({ rows, riders, onStatus, onAssign }) {
 
 function RiderAssignment({ item, riders, onAssign }) {
   const [riderId, setRiderId] = useState(item.riderId || '');
+  useEffect(() => { setRiderId(item.riderId || ''); }, [item.id, item.riderId]);
   return <div className="rider-assignment"><select className="inline-select" aria-label="Choose delivery rider" value={riderId} onChange={(event) => setRiderId(event.target.value)}><option value="">Assign rider…</option>{riders.map((rider) => <option key={rider.id} value={rider.id}>{rider.displayName}</option>)}</select><button disabled={!riderId} onClick={() => onAssign(item, riderId)}>{item.riderId ? 'Reassign' : 'Assign'}</button></div>;
 }
 
@@ -498,6 +518,10 @@ function SafetyReportsPage({ rows, onUpdate, onDelete }) {
 function SafetyReportActions({ item, onUpdate }) {
   const [status, setStatus] = useState(item.status);
   const [resolutionNote, setResolutionNote] = useState(item.resolutionNote || '');
+  useEffect(() => {
+    setStatus(item.status);
+    setResolutionNote(item.resolutionNote || '');
+  }, [item.id, item.status, item.resolutionNote]);
   return <div className="stacked-actions"><select className="inline-select" value={status} onChange={(event) => setStatus(event.target.value)}><option value="new">New</option><option value="in_review">In review</option><option value="escalated">Escalated</option><option value="resolved">Resolved</option></select><input className="inline-input" aria-label="Resolution note" placeholder="Resolution note" maxLength="2000" value={resolutionNote} onChange={(event) => setResolutionNote(event.target.value)}/><button onClick={() => onUpdate(item, status, resolutionNote)}>Save review</button></div>;
 }
 
@@ -558,6 +582,10 @@ function RequestsPage({ rows, doctors, onUpdate, onDelete }) {
 function RequestActions({ item, doctors, onUpdate, onDelete }) {
   const [status, setStatus] = useState(item.status);
   const [doctorId, setDoctorId] = useState(item.doctor_id || '');
+  useEffect(() => {
+    setStatus(item.status);
+    setDoctorId(item.doctor_id || '');
+  }, [item.id, item.status, item.doctor_id]);
   return <div className="stacked-actions"><select className="inline-select" value={status} onChange={(event) => setStatus(event.target.value)}><option value="pilot_waitlist">Waitlist</option><option value="requested">Requested</option><option value="scheduled">Scheduled</option><option value="completed">Completed</option><option value="cancelled">Cancelled</option></select>
     {doctors.length > 0 && <select className="inline-select" value={doctorId} onChange={(event) => setDoctorId(event.target.value)}><option value="">Unassigned</option>{doctors.map((doctor) => <option key={doctor.id} value={doctor.id}>{doctor.display_name}</option>)}</select>}
     <button onClick={() => onUpdate(item, status, doctorId)}>Save</button><button className="danger-link" onClick={() => onDelete(item)}>Erase</button></div>;
