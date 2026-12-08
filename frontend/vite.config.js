@@ -6,7 +6,7 @@ export default defineConfig({
   server: {
     port: 5173,
     // Local dev: proxy /api to the Express backend so VITE_API_BASE can stay empty.
-    // Production (separate Render services): VITE_API_BASE = https://beauty-face-api.onrender.com
+    // On Vercel: /api/* is routed to the same-origin serverless function via vercel.json.
     proxy: { '/api': 'http://localhost:4000' },
   },
   build: {

@@ -45,13 +45,15 @@ The catalog rows are illustrative demo listings. They are not endorsements, EFDA
 
    Sign in at `http://localhost:5173/admin`. Every active administrator has full access. Existing administrators can add or deactivate other admin accounts from the dashboard.
 
-5. In Supabase → Authentication → URL Configuration, set the Site URL to the deployed site and allow-list both the deployed site and local development:
+5. In Supabase → Authentication → URL Configuration, set the Site URL to your deployed Vercel domain and allow-list both Vercel and local development:
 
    ```text
-   https://beautyfaceet.netlify.app
-   https://beautyfaceet.netlify.app/**
+   https://<your-vercel-project>.vercel.app
+   https://<your-vercel-project>.vercel.app/**
    http://localhost:5173/**
    ```
+
+   For Vercel deployment, `vercel.json` builds `frontend/dist` and routes `/api/*` to `api/index.mjs` on the same origin. Configure all server and `VITE_*` environment variables in Vercel Project Settings (leave `VITE_API_BASE` unset so frontend calls `/api/*` on the same origin).
 
 6. Install dependencies, rebuild the frontend (Vite inlines `VITE_*` values at build time), and run the app:
 

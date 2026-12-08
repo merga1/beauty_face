@@ -21,13 +21,31 @@ function setSessionCookie(response, token, maxAge = SESSION_SECONDS) {
   response.setHeader('Set-Cookie', flags.join('; '));
 }
 
+/** Return the normalized set of allowed origins from WEB_ORIGIN and Vercel runtime env vars. */
+export function getAllowedOrigins() {
+  const configured = (process.env.WEB_ORIGIN || 'http://localhost:5173')
+    .split(',')
+    .map((value) => {
+      try { return new URL(value.trim()).origin; } catch { return ''; }
+    })
+    .filter(Boolean);
+
+  for (const host of [process.env.VERCEL_URL, process.env.VERCEL_PROJECT_PRODUCTION_URL]) {
+    if (!host) continue;
+    try { configured.push(new URL(`https://${host.trim()}`).origin); } catch { /* ignore invalid host */ }
+  }
+
+  return [...new Set(configured)];
+}
+
 export function requireSameOrigin(request, response, next) {
   const origin = request.get('origin');
   if (!origin) return next();
-  const allowed = (process.env.WEB_ORIGIN || 'http://localhost:5173').split(',').some((value) => {
-    try { return new URL(value.trim()).origin === new URL(origin).origin; } catch { return false; }
-  });
-  if (!allowed) return response.status(403).json({ error: 'This request origin is not allowed.' });
+  let requestOrigin = '';
+  try { requestOrigin = new URL(origin).origin; } catch { requestOrigin = ''; }
+  if (!requestOrigin || !getAllowedOrigins().includes(requestOrigin)) {
+    return response.status(403).json({ error: 'This request origin is not allowed.' });
+  }
   next();
 }
 

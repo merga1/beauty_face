@@ -1,8 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './admin.css';
 
-// All admin API calls go to the same backend origin.
-// In production (separate Render services), set VITE_API_BASE to the backend URL.
+// All admin API calls go to the same origin (/api/* via vercel.json in production).
+// Only set VITE_API_BASE if deploying the API on a separate domain.
 const API = import.meta.env.VITE_API_BASE ?? '';
 
 const menu = [
