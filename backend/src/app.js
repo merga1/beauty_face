@@ -60,7 +60,8 @@ export function createApp({ serveStatic = false } = {}) {
     try {
       await pool.query('SELECT 1');
       res.json({ status: 'ok', database: 'connected' });
-    } catch {
+    } catch (error) {
+      console.error('Health check failed:', error.code || '', error.message);
       res.status(503).json({ status: 'unavailable', database: 'disconnected' });
     }
   });
