@@ -44,7 +44,27 @@ The catalog rows are illustrative demo listings. They are not endorsements, EFDA
 
    Sign in to the separate admin website at `http://localhost:5174`. Every active administrator has full access. Existing administrators can add or deactivate other admin accounts from the dashboard.
 
-5. For production deployment, set `VITE_API_BASE` on the admin frontend to the storefront/API origin, set `ADMIN_ORIGIN` on the API to the deployed admin origin, and set `ADMIN_COOKIE_SAME_SITE=none` when the admin and API are on different sites (production cookies will then be Secure). Set a separate random `CRON_SECRET` and schedule an authenticated GET to `/api/cron/reconcile-orders` at least daily.
+5. For free production deployment (**Neon + Render + Cloudflare Pages**):
+
+   - **Database (Neon):** Create a free Neon PostgreSQL project (1 GB, no expiry). Copy its **pooled** `DATABASE_URL` and run migrations once from your terminal with that URL:
+     ```powershell
+     $env:DATABASE_URL="postgresql://..."
+     $env:PGSSL="true"
+     npm run migrate
+     npm run admin:bootstrap
+     ```
+     *(Remove `ADMIN_BOOTSTRAP_PASSWORD` from the production environment afterward.)*
+   - **Backend API (Render):** Create a Blueprint or Web Service from this repo using [`render.yaml`](render.yaml) (Frankfurt region, free plan, Node 22+, health check `/api/health`). Set `DATABASE_URL`, `WEB_ORIGIN`, `ADMIN_ORIGIN`, and `PII_ENCRYPTION_KEY` (a 32-byte base64 key). Keep `ADMIN_COOKIE_SAME_SITE=none` so cross-origin admin cookies and images work securely over HTTPS.
+   - **Storefront (Cloudflare Pages):** Connect this repo with **Root directory** left empty (repo root so `shared/` resolves):
+     - Build command: `npm run build`
+     - Output directory: `frontend/dist`
+     - Environment variable: `VITE_API_BASE=https://<your-api>.onrender.com`
+   - **Admin Site (Cloudflare Pages — 2nd project):** Connect the same repo with **Root directory** left empty:
+     - Build command: `npm run build:admin`
+     - Output directory: `admin-site/dist`
+     - Environment variable: `VITE_API_BASE=https://<your-api>.onrender.com`
+   - **Daily Order Reconciliation (GitHub Actions):** In GitHub → Settings → Secrets and variables → Actions, add `API_BASE_URL` (`https://<your-api>.onrender.com`) and `CRON_SECRET` (matching Render). [`.github/workflows/reconcile-orders.yml`](.github/workflows/reconcile-orders.yml) runs daily at `00:00 UTC`.
+   - Both `frontend/public/_redirects` and `admin-site/public/_redirects` route SPA paths (including Chapa's `/checkout/return`) to `index.html`.
 
 6. Install dependencies, rebuild the frontend (Vite inlines `VITE_*` values at build time), and run the app:
 

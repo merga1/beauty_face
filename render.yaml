@@ -1,0 +1,41 @@
+services:
+  - type: web
+    name: beauty-face-api
+    runtime: node
+    plan: free
+    region: frankfurt
+    buildCommand: npm ci --omit=dev
+    startCommand: npm run start --workspace backend
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: PGSSL
+        value: "true"
+      - key: PGSSL_REJECT_UNAUTHORIZED
+        value: "true"
+      - key: ADMIN_COOKIE_SAME_SITE
+        value: none
+      - key: DATABASE_URL
+        sync: false
+      - key: WEB_ORIGIN
+        sync: false
+      - key: ADMIN_ORIGIN
+        sync: false
+      - key: PII_ENCRYPTION_KEY
+        sync: false
+      - key: ORDER_RETURN_TOKEN_SECRET
+        generateValue: true
+      - key: CRON_SECRET
+        generateValue: true
+      - key: DELIVERY_CITIES
+        value: Addis Ababa,Adama
+      - key: DELIVERY_FEES_CENTS
+        value: Addis Ababa:50000,Adama:70000
+      - key: CHAPA_API_BASE
+        value: https://api.chapa.global/v2
+      - key: CHAPA_PRIVATE_KEY
+        sync: false
+      - key: CHAPA_WEBHOOK_SECRET
+        sync: false
