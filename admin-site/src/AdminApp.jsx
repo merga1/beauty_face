@@ -1,9 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import './admin.css';
 
-// All admin API calls go to the same origin (/api/* via vercel.json in production).
-// Only set VITE_API_BASE if deploying the API on a separate domain.
-const API = import.meta.env.VITE_API_BASE ?? '';
+// Local development uses the Vite /api proxy. The separate production admin
+// site sets VITE_API_BASE to the shared backend origin.
+const API = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '');
 
 const menu = [
   ['overview', 'Overview', '⌂'], ['products', 'Products', '▦'], ['orders', 'Orders & payments', '▣'],
@@ -95,8 +95,8 @@ function ProductImageUpload({ currentImageUrl, image, removeImage, onChange, onR
       event.target.value = '';
       return;
     }
-    if (file.size > 5 * 1024 * 1024) {
-      onError?.('Image must be 5 MB or smaller (under 3 MB recommended for Vercel).');
+    if (file.size > 3 * 1024 * 1024) {
+      onError?.('Image must be 3 MB or smaller.');
       event.target.value = '';
       return;
     }
@@ -122,7 +122,7 @@ function ProductImageUpload({ currentImageUrl, image, removeImage, onChange, onR
           <button type="button" className="image-upload-placeholder" onClick={() => inputRef.current?.click()}>
             <span className="upload-icon">🖼</span>
             <strong>Click to upload a product image</strong>
-            <small>JPEG, PNG, WebP, or GIF · Max 5 MB</small>
+            <small>JPEG, PNG, WebP, or GIF · Max 3 MB</small>
           </button>
         )}
         {removeImage && currentImageUrl && (
@@ -402,7 +402,7 @@ export default function AdminApp() {
 
   return <div className="admin-shell">
     <aside className="admin-sidebar">
-      <a className="admin-logo admin-sidebar-logo" href="/admin"><span className="admin-logo-mark">b</span><span>beauty<span>face</span></span></a>
+      <a className="admin-logo admin-sidebar-logo" href="/"><span className="admin-logo-mark">b</span><span>beauty<span>face</span></span></a>
       <div className="workspace-label">PLATFORM WORKSPACE</div>
       <nav className="admin-menu">{menu.map(([key, label, icon]) => <button key={key} className={section === key ? 'selected' : ''} onClick={() => { setSection(key); setQuery(''); setNotice(''); }}><span className="menu-symbol">{icon}</span><span>{label}</span>{key === 'orders' && Number(overview.open_orders) > 0 && <b>{overview.open_orders}</b>}</button>)}</nav>
       <div className="admin-sidebar-foot"><span className="secure-dot"/> Admin access is logged</div>

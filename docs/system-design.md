@@ -17,7 +17,7 @@ flowchart LR
   M -. screening result only .-> A
 ```
 
-The browser never computes the authoritative order total or decides that payment succeeded. The API recalculates price and stock from PostgreSQL, creates a unique merchant reference, requests Chapa checkout, and verifies the returned transaction before marking an order paid. Payment webhooks are authenticated against their exact raw body and trigger server-side verification. Only then can fulfillment begin.
+The browser never computes the authoritative order total or decides that payment succeeded. The API recalculates price and stock from PostgreSQL, locks an order-level idempotency key, reserves stock until the provider checkout expiry, creates a unique merchant reference, requests Chapa checkout, and verifies the returned transaction before marking an order paid. Payment webhooks are authenticated against their exact raw body and trigger server-side verification. A scheduled reconciliation route verifies expired attempts and restores stock only after a terminal failure or missing provider payment is confirmed. Only then can fulfillment begin.
 
 ## Stack and boundaries
 
@@ -26,7 +26,7 @@ The browser never computes the authoritative order total or decides that payment
 - **Database:** PostgreSQL; parameterized queries, transactional order creation, encrypted PII blobs, catalog indexes.
 - **Payments:** Chapa v2 hosted checkout in ETB. Secret is configured on the API only. Test mode precedes any live key.
 - **Delivery configuration:** city allow-list and fee estimates are stored in PostgreSQL and editable in the admin workspace, with environment values as a fallback. The order API independently validates the selected city and recalculates its fee.
-- **Admin access:** password-protected Express routes use scrypt password hashes, expiring HttpOnly sessions, CSRF checks, same-origin checks, a login rate limit, and audit events. Every active admin currently has full privileges.
+- **Admin access:** password-protected Express routes use scrypt password hashes, expiring HttpOnly sessions, CSRF checks, allowlisted-origin checks for the storefront and admin sites, a login rate limit, and audit events. Every active admin currently has full privileges.
 - **Later services:** object storage for consented clinical images; separate inference service for opt-in screening; video/chat provider after clinical operations and privacy design.
 
 ## Data model
@@ -69,10 +69,12 @@ erDiagram
 - Customer contact and delivery objects are encrypted with AES-256-GCM before insertion. Set a 32-byte `PII_ENCRYPTION_KEY`; production should use a managed key service and rotation plan.
 - No photos, diagnostic notes, free-text symptoms, or clinical records are collected by this initial web build.
 - Product rows are marked as sample listings and have a pending supplier verification state. Demo rows must be replaced with evidence-backed listings before commerce launch.
-- The sample checkout deducts stock when an order is created. A production release needs reservation expiry, payment-timeout handling, cancellation/refund, and stock-restoration workflows before it handles real inventory.
+- Checkout deducts stock when an order is created and records the provider expiry. A daily reconciliation verifies expired attempts and restores stock only after a terminal failure is confirmed. A production release still needs customer cancellation, refund, late-payment, and payment-provider outage procedures before it handles real inventory.
 - PII encryption in application code does not remove the need for TLS, database encryption at rest, backups, access controls, monitoring, retention rules, and legal review.
 
 ## API surface
+
+The public storefront and administrator console are separate frontend builds. The admin site is deployed from `admin-site/` and calls the same backend using `VITE_API_BASE`; the API must allow its origin through `ADMIN_ORIGIN`. Admin sessions remain server-side, use HttpOnly cookies, require CSRF tokens for writes, and can use `ADMIN_COOKIE_SAME_SITE=none` with Secure cookies when the admin and API are on different sites.
 
 | Method | Endpoint | Purpose |
 |---|---|---|
@@ -83,6 +85,7 @@ erDiagram
 | `POST` | `/api/orders` | Validate cart/address, price from database, create order, initialize Chapa, return checkout URL |
 | `GET` | `/api/orders/:id/payment-status` | Verify status server-side after hosted checkout redirect |
 | `POST` | `/api/webhooks/chapa` | Authenticate raw-body signature, deduplicate event, verify payment, update state |
+| `GET` | `/api/cron/reconcile-orders` | Authenticated scheduled check for expired payment attempts and stock release |
 | `POST` | `/api/consultation-requests` | Submit a minimal consented pilot callback request |
 | `GET` | `/api/articles` | Read published public education articles |
 | `POST` | `/api/safety-reports` | Submit a rate-limited, consented encrypted product-safety report |

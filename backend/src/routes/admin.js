@@ -318,7 +318,8 @@ adminRouter.get('/doctors', async (_req, res, next) => {
     const { rows } = await pool.query('SELECT id, display_name, license_ciphertext, license_status, specialties, languages, created_at, verified_at FROM doctors ORDER BY created_at DESC');
     const doctors = rows.map((doctor) => {
       const license = safeDecrypt(doctor.license_ciphertext)?.licenseNumber || '';
-      return { ...doctor, licenseCiphertext: undefined, licenseMasked: license ? `••••${license.slice(-4)}` : '' };
+      const { license_ciphertext: _licenseCiphertext, ...publicFields } = doctor;
+      return { ...publicFields, licenseMasked: license ? `••••${license.slice(-4)}` : '' };
     });
     res.json({ doctors });
   } catch (error) { next(error); }

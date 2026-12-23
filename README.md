@@ -9,7 +9,7 @@ Beauty Face is an Ethiopia-focused cosmetics storefront and skin-safety platform
 - Initiate Chapa hosted checkout from the server when a Chapa test key is configured.
 - Verify payment server-side and accept signed, idempotent Chapa payment webhooks.
 - Request a consultation callback using encrypted contact details. This is a pilot waitlist, not a live medical service.
-- Manage products, suppliers, clinicians, riders, orders, customers, callback requests, safety reports, articles, delivery settings, and administrator accounts from a protected `/admin` workspace.
+- Manage products, suppliers, clinicians, riders, orders, customers, callback requests, safety reports, articles, delivery settings, and administrator accounts from a separately hosted admin website.
 - Review administrator actions in an audit log. Customer contact, delivery details, rider phone numbers, license numbers, callback contacts, and safety reports are encrypted before storage.
 - Review the product requirements, system design, API list, AI plan, MVP roadmap, safety risks, and Addis Ababa/Adama launch plan in `docs/`.
 
@@ -25,8 +25,8 @@ The catalog rows are illustrative demo listings. They are not endorsements, EFDA
 
 ## Local setup (PowerShell)
 
-1. Create a local PostgreSQL database named `beauty_face`.
-2. Copy `.env.example` to the root `.env` for **server** settings, and `frontend/.env.example` to `frontend/.env` for **client** settings. Server settings include `DATABASE_URL` (transaction pooler, `postgres.<project-ref>` user, port 6543), `PGSSL=true`, `PII_ENCRYPTION_KEY`, `WEB_ORIGIN`, `SUPABASE_URL`, and `ORDER_RETURN_TOKEN_SECRET`. Client settings are only `VITE_SUPABASE_URL` (project base URL — no `/rest/v1/`, no trailing slash) and `VITE_SUPABASE_ANON_KEY` from the same project. Never put a service-role key in a `VITE_` variable. Keep both `.env` files out of source control.
+1. Copy the exact transaction-pooler URI from this project's Supabase **Connect** panel into `DATABASE_URL`; keep the provided pooler hostname and `postgres.<project-ref>` username rather than constructing them. If certificate verification fails, download the project CA from Database Settings and set `PGSSL_CA_FILE` locally or `PGSSL_CA_CERT` in the deployed API environment. If you prefer local PostgreSQL, create `beauty_face` and use its connection string instead.
+2. Copy `.env.example` to the root `.env` for **server** settings, `frontend/.env.example` to `frontend/.env` for the storefront, and `admin-site/.env.example` to `admin-site/.env` for the admin frontend. Server settings include `DATABASE_URL`, `PGSSL=true`, certificate verification, `PII_ENCRYPTION_KEY`, `WEB_ORIGIN`, `ADMIN_ORIGIN`, `SUPABASE_URL`, `ORDER_RETURN_TOKEN_SECRET`, and `CRON_SECRET`. Client settings are only `VITE_SUPABASE_URL` (project base URL — no `/rest/v1/`, no trailing slash) and `VITE_SUPABASE_ANON_KEY` from the same project. Never put a service-role key in a `VITE_` variable. Keep all `.env` files out of source control. `SUPABASE_SERVICE_ROLE_KEY` is needed only for administrator-driven customer account erasure.
 3. Apply the database migrations with the tracked runner, then run it again to confirm it reports nothing pending:
 
    ```powershell
@@ -35,7 +35,7 @@ The catalog rows are illustrative demo listings. They are not endorsements, EFDA
    npm run migrate
    ```
 
-   The runner applies `001`–`004` in order and records each in `schema_migrations`. `004` adds `customers.auth_user_id` for Supabase identity linkage.
+   The runner applies `001`–`005` in order and records each in `schema_migrations`. `004` adds `customers.auth_user_id` for Supabase identity linkage; `005` adds checkout idempotency and payment reservation expiry fields.
 
 4. Set `ADMIN_BOOTSTRAP_EMAIL`, `ADMIN_BOOTSTRAP_NAME`, and a unique `ADMIN_BOOTSTRAP_PASSWORD` of at least 14 characters in the server environment. Create the first administrator once, then remove the bootstrap password from that environment:
 
@@ -43,7 +43,7 @@ The catalog rows are illustrative demo listings. They are not endorsements, EFDA
    npm run admin:bootstrap
    ```
 
-   Sign in at `http://localhost:5173/admin`. Every active administrator has full access. Existing administrators can add or deactivate other admin accounts from the dashboard.
+   Sign in to the separate admin website at `http://localhost:5174`. Every active administrator has full access. Existing administrators can add or deactivate other admin accounts from the dashboard.
 
 5. In Supabase → Authentication → URL Configuration, set the Site URL to your deployed Vercel domain and allow-list both Vercel and local development:
 
@@ -53,7 +53,7 @@ The catalog rows are illustrative demo listings. They are not endorsements, EFDA
    http://localhost:5173/**
    ```
 
-   For Vercel deployment, `vercel.json` builds `frontend/dist` and routes `/api/*` to `api/index.mjs` on the same origin. Configure all server and `VITE_*` environment variables in Vercel Project Settings (leave `VITE_API_BASE` unset so frontend calls `/api/*` on the same origin).
+   For Vercel, deploy the repository root as the storefront/API project; its `vercel.json` builds `frontend/dist` and routes `/api/*` to `api/index.mjs`. Create a second Vercel project from the same repository with Root Directory `admin-site`; its `vercel.json` builds the standalone admin frontend. Set the admin project’s `VITE_API_BASE` to the storefront/API origin. Set `ADMIN_ORIGIN` in the API project to the deployed admin origin. `ADMIN_COOKIE_SAME_SITE` defaults to `strict`; use `none` when the admin and API are on different sites (production cookies will then be Secure). Set a separate random `CRON_SECRET`; Vercel invokes `/api/cron/reconcile-orders` daily in production. For another host, schedule an authenticated GET to that route at least daily.
 
 6. Install dependencies, rebuild the frontend (Vite inlines `VITE_*` values at build time), and run the app:
 
@@ -63,7 +63,9 @@ The catalog rows are illustrative demo listings. They are not endorsements, EFDA
    npm run dev
    ```
 
-The React app is served on `http://localhost:5173` and the API on `http://localhost:4000`. Keep the app and API on the same origin, or put them behind a same-origin reverse proxy, so the secure admin session cookie works. Configure a valid public HTTPS webhook URL ending in `/api/webhooks/chapa` in Chapa before relying on payment notifications. The app also checks payment status after the hosted checkout redirects back.
+`npm run dev` starts the storefront on `http://localhost:5173`, the standalone admin site on `http://localhost:5174`, and the shared API on `http://localhost:4000`. The admin site uses the API’s credentialed CORS and CSRF-protected session endpoints. Configure a valid public HTTPS webhook URL ending in `/api/webhooks/chapa` in Chapa before relying on payment notifications. The storefront also checks payment status after hosted checkout redirects back.
+
+To exercise checkout, set `CHAPA_PRIVATE_KEY` and `CHAPA_WEBHOOK_SECRET` to Chapa test credentials on the server and configure the webhook URL. Checkout returns `503` until the private key is set. The admin product image upload limit is 3 MB so its base64 JSON request stays under Vercel's default request limit.
 
 Generate a local encryption key with Node.js:
 
@@ -76,3 +78,5 @@ Use a managed secret store and a managed PostgreSQL service configured for encry
 ## MVP status
 
 This is a scaffold for product review and integration work, not a production-ready medical or commerce service. Admin accounts currently share full privileges; there are no fine-grained roles. Payment state remains read-only and must come from Chapa verification. Refund processing, rider self-service, and clinical workflows are not implemented. Chapa test credentials, the Supabase redirect allow-list, and a single deployment target must be confirmed before a closed pilot. Consult `docs/product-plan.md` and `docs/system-design.md` before enabling live orders, medical consultations, image collection, or real payments.
+
+Run the automated unit tests with `npm test`. These cover security helpers; the database, Supabase, Chapa, webhook, and admin flows still require configured integration testing before launch.

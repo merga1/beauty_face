@@ -1,9 +1,14 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AuthDialog, AccountMenu } from './components/AuthDialog.jsx';
 import { ProtectedRoute } from './components/ProtectedRoute.jsx';
 import { apiFetch } from './lib/api.js';
 
 const API = import.meta.env.VITE_API_BASE ?? '';
+const CHECKOUT_IDEMPOTENCY_STORAGE_KEY = 'beauty-face-checkout-idempotency-key';
+
+function newCheckoutIdempotencyKey() {
+  return window.crypto.randomUUID();
+}
 
 const categories = [
   { name: 'Skincare', icon: '✿', color: 'lilac', caption: 'Gentle, everyday care' },
@@ -20,7 +25,7 @@ function BrandMark() {
   return <span className="brand-mark" aria-hidden="true"><span /></span>;
 }
 
-function Header({ count, onBag, onConsult, onOpenAuth, onOpenOrders }) {
+function Header({ count, savedCount, onBag, onSaved, onConsult, onOpenAuth, onOpenOrders }) {
   return (
     <header className="site-header">
       <a className="brand" href="#top" aria-label="Beauty Face home">
@@ -31,6 +36,7 @@ function Header({ count, onBag, onConsult, onOpenAuth, onOpenOrders }) {
       </nav>
       <div className="header-actions">
         <button className="text-link consult-link" onClick={onConsult}>Talk to a specialist <span>↗</span></button>
+        <button className="text-link saved-link" onClick={onSaved}>Saved <span>{savedCount}</span></button>
         <AccountMenu onOpenAuth={onOpenAuth} onOpenOrders={onOpenOrders} />
         <button className="bag-button" onClick={onBag} aria-label={`Open bag, ${count} items`}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg>
@@ -137,7 +143,48 @@ function CartDrawer({ cart, setCart, onClose, onCheckout }) {
   );
 }
 
+function SavedProductsDialog({ savedIds, onClose, onRemove, onAdd, onDetails }) {
+  const [products, setProducts] = useState([]);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    let active = true;
+    fetch(`${API}/api/products`)
+      .then(async (response) => {
+        const result = await response.json().catch(() => ({}));
+        if (!response.ok) throw new Error(result.error || 'Saved products are unavailable.');
+        return result.products || [];
+      })
+      .then((rows) => { if (active) setProducts(rows); })
+      .catch((requestError) => { if (active) setError(requestError.message); })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, []);
+
+  const rows = products.filter((product) => savedIds.includes(product.id));
+  return <Overlay onClose={onClose} wide>
+    <div className="dialog-heading"><div><span className="eyebrow">YOUR SAVED ITEMS</span><h2>Saved products <span className="muted-count">({savedIds.length})</span></h2></div><button className="close-button" onClick={onClose} aria-label="Close">×</button></div>
+    {loading && <p className="form-intro">Loading your saved products…</p>}
+    {error && <div className="form-error" role="alert">{error}</div>}
+    {!loading && !error && rows.length === 0 && <div className="empty-bag"><span>♡</span><h3>No saved products available</h3><p>Save products from the shop and they’ll appear here on this browser.</p><button className="primary-button" onClick={onClose}>Explore the shop</button></div>}
+    {!loading && !error && rows.length > 0 && <div className="cart-items saved-items">{rows.map((product, index) => <div className="cart-row" key={product.id}>
+      <ProductMedia product={product} index={index} className="cart-thumb" />
+      <div className="cart-product"><span className="product-brand">{product.brand}</span><button className="product-title" onClick={() => onDetails(product)}>{product.name}</button><span>{money(product.price_cents)}</span>
+        <div className="quantity-control"><button disabled={Number(product.stock_count) <= 0} onClick={() => onAdd(product)}>{Number(product.stock_count) <= 0 ? 'Out of stock' : 'Add to bag'}</button><button className="remove-item" onClick={() => onRemove(product.id)}>Remove</button></div>
+      </div>
+    </div>)}</div>}
+  </Overlay>;
+}
+
 function CheckoutDialog({ cart, cities, fees, onClose, onOrder }) {
+  const idempotencyKeyRef = useRef(null);
+  if (idempotencyKeyRef.current === null) {
+    try {
+      idempotencyKeyRef.current = sessionStorage.getItem(CHECKOUT_IDEMPOTENCY_STORAGE_KEY) || newCheckoutIdempotencyKey();
+      sessionStorage.setItem(CHECKOUT_IDEMPOTENCY_STORAGE_KEY, idempotencyKeyRef.current);
+    } catch { idempotencyKeyRef.current = newCheckoutIdempotencyKey(); }
+  }
   const [form, setForm] = useState({ name: '', phone: '', city: 'Addis Ababa', subcity: '', woreda: '', landmark: '' });
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
@@ -151,7 +198,7 @@ function CheckoutDialog({ cart, cities, fees, onClose, onOrder }) {
     event.preventDefault(); setError(''); setBusy(true);
     try {
       const response = await apiFetch('/api/orders', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        method: 'POST', headers: { 'Content-Type': 'application/json', 'Idempotency-Key': idempotencyKeyRef.current },
         body: JSON.stringify({
           items: cart.map(({ product, quantity }) => ({ productId: product.id, quantity })),
           customer: { name: form.name, phone: form.phone },
@@ -159,6 +206,10 @@ function CheckoutDialog({ cart, cities, fees, onClose, onOrder }) {
         }),
       });
       const result = await response.json();
+      if (['IDEMPOTENCY_KEY_REUSED', 'IDEMPOTENCY_KEY_CLOSED'].includes(result.code)) {
+        idempotencyKeyRef.current = newCheckoutIdempotencyKey();
+        try { sessionStorage.setItem(CHECKOUT_IDEMPOTENCY_STORAGE_KEY, idempotencyKeyRef.current); } catch { /* key remains in this dialog */ }
+      }
       if (!response.ok) throw new Error(result.error || 'We could not start checkout. Please try again.');
       onOrder(result);
     } catch (requestError) {
@@ -382,11 +433,13 @@ function PaymentReturn({ orderId, returnToken, onPaid, onExit }) {
 export default function App() {
   const [products, setProducts] = useState([]);
   const [articles, setArticles] = useState([]);
+  const [guideLanguage, setGuideLanguage] = useState('en');
   const [deliveryCities, setDeliveryCities] = useState(['Addis Ababa', 'Adama']);
   const [deliveryFees, setDeliveryFees] = useState({ 'Addis Ababa': 50000, Adama: 70000 });
   const [siteSettings, setSiteSettings] = useState({ announcement: 'Skin-first beauty, made clearer', supportPhone: '' });
   const [loading, setLoading] = useState(true);
   const [catalogError, setCatalogError] = useState('');
+  const [catalogRetryCount, setCatalogRetryCount] = useState(0);
   const [query, setQuery] = useState('');
   const [activeCategory, setActiveCategory] = useState('');
   const [skinType, setSkinType] = useState('');
@@ -397,6 +450,7 @@ export default function App() {
   const [dialog, setDialog] = useState('');
   const [authDialog, setAuthDialog] = useState(false);
   const [ordersOpen, setOrdersOpen] = useState(false);
+  const [savedOpen, setSavedOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [selectedArticle, setSelectedArticle] = useState(null);
   const [safetyReportOpen, setSafetyReportOpen] = useState(false);
@@ -418,7 +472,11 @@ export default function App() {
     const params = new URLSearchParams({ q: query, category: activeCategory, skinType, concern });
     setLoading(true);
     fetch(`${API}/api/products?${params}`)
-      .then(async (response) => { const body = await response.json(); if (!response.ok) throw new Error(body.error || 'Catalog is unavailable.'); return body.products || []; })
+      .then(async (response) => {
+        const body = await response.json();
+        if (!response.ok) throw Object.assign(new Error(body.error || 'Catalog is unavailable.'), { status: response.status });
+        return body.products || [];
+      })
       .then((rows) => {
         setProducts(rows);
         setCatalogError('');
@@ -427,18 +485,26 @@ export default function App() {
           if (allConcerns.length) setConcernOptions(allConcerns);
         }
       })
-      .catch((error) => { setCatalogError(error.message); setProducts([]); })
+      .catch((error) => {
+        setCatalogError(error.status >= 500
+          ? 'The catalog API cannot reach PostgreSQL. Check the server DATABASE_URL, then retry.'
+          : error instanceof TypeError
+            ? 'The catalog API could not be reached. Check that the API is running, then retry.'
+            : error.message);
+        setProducts([]);
+      })
       .finally(() => setLoading(false));
-  }, [query, activeCategory, skinType, concern]);
+  }, [query, activeCategory, skinType, concern, catalogRetryCount]);
 
   useEffect(() => {
-    fetch(`${API}/api/articles`).then((response) => response.ok ? response.json() : Promise.reject(new Error('Articles unavailable.')))
+    const params = new URLSearchParams({ language: guideLanguage });
+    fetch(`${API}/api/articles?${params}`).then((response) => response.ok ? response.json() : Promise.reject(new Error('Articles unavailable.')))
       .then((result) => setArticles(result.articles || [])).catch(() => setArticles([]));
-  }, []);
+  }, [guideLanguage]);
 
   useEffect(() => localStorage.setItem('beauty-face-cart', JSON.stringify(cart)), [cart]);
   useEffect(() => localStorage.setItem('beauty-face-saved', JSON.stringify(saved)), [saved]);
-  useEffect(() => { document.body.classList.toggle('modal-open', Boolean(dialog || selectedProduct || selectedArticle || safetyReportOpen || authDialog || ordersOpen || orderId)); return () => document.body.classList.remove('modal-open'); }, [dialog, selectedProduct, selectedArticle, safetyReportOpen, authDialog, ordersOpen, orderId]);
+  useEffect(() => { document.body.classList.toggle('modal-open', Boolean(dialog || selectedProduct || selectedArticle || safetyReportOpen || authDialog || ordersOpen || savedOpen || orderId)); return () => document.body.classList.remove('modal-open'); }, [dialog, selectedProduct, selectedArticle, safetyReportOpen, authDialog, ordersOpen, savedOpen, orderId]);
 
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
   const visibleProducts = useMemo(() => products, [products]);
@@ -453,7 +519,7 @@ export default function App() {
   };
   const toggleSaved = (id) => setSaved((items) => items.includes(id) ? items.filter((item) => item !== id) : [...items, id]);
   const startCheckout = () => setDialog('checkout');
-  const beginPayment = (result) => { setDialog(''); window.location.assign(result.checkoutUrl); };
+  const beginPayment = (result) => { setDialog(''); try { sessionStorage.removeItem(CHECKOUT_IDEMPOTENCY_STORAGE_KEY); } catch { /* not persisted in restricted browsers */ } window.location.assign(result.checkoutUrl); };
   const finishPayment = () => { setCart([]); setOrderId(null); setReturnToken(null); window.history.pushState({}, '', '/'); };
   const leavePayment = () => { setOrderId(null); setReturnToken(null); window.history.pushState({}, '', '/'); };
 
@@ -461,7 +527,7 @@ export default function App() {
 
   return <>
     <div className="announcement"><span className="announcement-sparkle">✦</span> {siteSettings.announcement} <span className="announcement-divider">·</span> Made for Ethiopia <a href="#our-approach">Discover our approach <span>→</span></a></div>
-    <Header count={cartCount} onBag={() => setDialog('cart')} onConsult={() => setDialog('consult')} onOpenAuth={() => setAuthDialog(true)} onOpenOrders={() => setOrdersOpen(true)} />
+    <Header count={cartCount} savedCount={saved.length} onBag={() => setDialog('cart')} onSaved={() => setSavedOpen(true)} onConsult={() => setDialog('consult')} onOpenAuth={() => setAuthDialog(true)} onOpenOrders={() => setOrdersOpen(true)} />
     <main id="top">
       <section className="hero-section">
         <div className="hero-copy"><span className="eyebrow"><span className="eyebrow-dot" /> YOUR SKIN, YOUR STORY</span><h1>Care for your skin.<br/><em>Feel good</em> in your skin.</h1><p>A calmer way to discover skincare and beauty. Thoughtful product details, local care, and guidance that puts your wellbeing first.</p>
@@ -477,7 +543,7 @@ export default function App() {
 
       <section className="shop-section" id="shop"><div className="content-width"><div className="section-heading shop-heading"><div><span className="eyebrow">THE BEAUTY FACE EDIT</span><h2>A little care goes a long way</h2><p>Thoughtful essentials for your everyday routine.</p></div><a href="#safety" className="quiet-link">Our product standards <span>→</span></a></div>
         <div className="shop-controls"><div className="category-tabs"><button className={!activeCategory ? 'active' : ''} onClick={() => setActiveCategory('')}>All care</button>{categories.map((category) => <button key={category.name} className={activeCategory === category.name ? 'active' : ''} onClick={() => setActiveCategory(activeCategory === category.name ? '' : category.name)}>{category.name}</button>)}</div><div className="search-filter"><label className="search-box"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Search products" aria-label="Search products" /></label><select aria-label="Filter by skin type" value={skinType} onChange={(event) => setSkinType(event.target.value)}><option value="">All skin types</option><option value="dry">Dry</option><option value="oily">Oily</option><option value="combination">Combination</option><option value="sensitive">Sensitive</option></select>{concernOptions.length > 0 && <select aria-label="Filter by concern" value={concern} onChange={(event) => setConcern(event.target.value)}><option value="">All concerns</option>{concernOptions.map((item) => <option key={item} value={item}>{item}</option>)}</select>}</div></div>
-        {catalogError && <div className="catalog-state error-state"><span>!</span><div><strong>We couldn't reach the catalog</strong><p>{catalogError} Start the API and connect PostgreSQL to load products.</p></div></div>}
+        {catalogError && <div className="catalog-state error-state" role="alert"><span>!</span><div><strong>We couldn't reach the catalog</strong><p>{catalogError}</p><button className="catalog-retry" onClick={() => setCatalogRetryCount((count) => count + 1)} disabled={loading}>{loading ? 'Retrying…' : 'Try again'}</button></div></div>}
         {loading && !catalogError && <div className="catalog-state"><span className="loading-dot"/><p>Finding your everyday essentials…</p></div>}
         {!loading && !catalogError && visibleProducts.length === 0 && <div className="catalog-state"><span>♡</span><p>No products match yet. Try a different search or category.</p></div>}
         <div className="product-grid">{visibleProducts.map((product, index) => <ProductCard key={product.id} product={product} index={index} onAdd={addToCart} onDetails={setSelectedProduct} saved={saved.includes(product.id)} onSave={toggleSaved}/>)}</div>
@@ -491,7 +557,7 @@ export default function App() {
       <section className="education-section content-width" id="education"><div className="section-heading"><div><span className="eyebrow">A LITTLE KNOWLEDGE, EVERY DAY</span><h2>Skincare, made simpler</h2></div>{articles.length === 0 && <span className="quiet-link">Coming soon <span>✦</span></span>}</div><div className="education-grid">{articles.length ? articles.slice(0, 3).map((article, index) => <button className={`education-card education-${['lilac','sun','green'][index]}`} key={article.id} onClick={() => setSelectedArticle(article)}><span className="education-no">{article.language.toUpperCase()} — GUIDE</span><div className="education-doodle">{['Aa','✳','♡'][index]}</div><h3>{article.title}</h3><p>{article.excerpt}</p><span className="read-more">Read guide ↗</span></button>) : <><article className="education-card education-lilac"><span className="education-no">01 — LABELS</span><div className="education-doodle">Aa</div><h3>How to read a product label</h3><p>Start with ingredients, directions, and what the package actually says.</p><span className="read-more">Coming soon ↗</span></article><article className="education-card education-sun"><span className="education-no">02 — INGREDIENTS</span><div className="education-doodle">✳</div><h3>Get to know your ingredients</h3><p>A calm, plain-language guide to the words on your skincare shelf.</p><span className="read-more">Coming soon ↗</span></article><article className="education-card education-green"><span className="education-no">03 — WHEN TO ASK</span><div className="education-doodle">♡</div><h3>When a professional can help</h3><p>Some concerns are best discussed with a licensed skin specialist.</p><span className="read-more">Coming soon ↗</span></article></>}</div></section>
     </main>
 
-    <footer className="site-footer"><div className="footer-top"><a className="brand footer-brand" href="#top"><BrandMark/><span>beauty<span className="brand-light">face</span></span></a><p>Everyday care, with a little more understanding.</p>{siteSettings.supportPhone && <a className="back-top" href={`tel:${siteSettings.supportPhone}`}>Support {siteSettings.supportPhone}</a>}<a className="back-top" href="#top">Back to top ↑</a></div><div className="footer-bottom"><span>© 2026 Beauty Face · Ethiopia</span><span>Care information is educational and not a diagnosis.</span><span className="footer-language">English <span>⌄</span></span></div></footer>
+    <footer className="site-footer"><div className="footer-top"><a className="brand footer-brand" href="#top"><BrandMark/><span>beauty<span className="brand-light">face</span></span></a><p>Everyday care, with a little more understanding.</p>{siteSettings.supportPhone && <a className="back-top" href={`tel:${siteSettings.supportPhone}`}>Support {siteSettings.supportPhone}</a>}<a className="back-top" href="#top">Back to top ↑</a></div><div className="footer-bottom"><span>© 2026 Beauty Face · Ethiopia</span><span>Care information is educational and not a diagnosis.</span><label className="footer-language">Guide language <select aria-label="Guide language" value={guideLanguage} onChange={(event) => setGuideLanguage(event.target.value)}><option value="en">English</option><option value="am">አማርኛ</option><option value="om">Afaan Oromoo</option><option value="ti">ትግርኛ</option></select></label></div></footer>
 
     {dialog === 'cart' && <CartDrawer cart={cart} setCart={setCart} onClose={() => setDialog('')} onCheckout={startCheckout}/>}
     {dialog === 'checkout' && <CheckoutDialog cart={cart} cities={deliveryCities} fees={deliveryFees} onClose={() => setDialog('')} onOrder={beginPayment}/>}
@@ -501,5 +567,6 @@ export default function App() {
     {safetyReportOpen && <SafetyReportDialog products={products} onClose={() => setSafetyReportOpen(false)}/>}
     {authDialog && <AuthDialog onClose={() => setAuthDialog(false)} />}
     {ordersOpen && <OrdersDialog onClose={() => setOrdersOpen(false)} onOpenAuth={() => setAuthDialog(true)} />}
+    {savedOpen && <SavedProductsDialog savedIds={saved} onClose={() => setSavedOpen(false)} onRemove={toggleSaved} onAdd={addToCart} onDetails={(product) => { setSavedOpen(false); setSelectedProduct(product); }} />}
   </>;
 }

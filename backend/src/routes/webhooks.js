@@ -9,6 +9,9 @@ export const webhooksRouter = Router();
 webhooksRouter.post('/chapa', async (req, res, next) => {
   try {
     const rawBody = req.body;
+    if (!process.env.CHAPA_WEBHOOK_SECRET) {
+      return res.status(503).json({ error: 'Chapa webhook verification is not configured on the server.' });
+    }
     if (!Buffer.isBuffer(rawBody) || !validChapaSignature(rawBody, req.get('x-chapa-signature'))) {
       return res.status(401).json({ error: 'Invalid webhook signature.' });
     }

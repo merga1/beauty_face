@@ -18,5 +18,10 @@
 .order-history-meta{text-align:right;display:grid;gap:4px;justify-items:end}
 .order-status-pill{display:inline-block;background:#f3eee1;color:#755f39;padding:3px 8px;border-radius:12px;font-size:11px;font-weight:700;text-transform:capitalize}
 .order-history-items{margin:0;padding-left:18px;color:#665c56;font-size:14px;line-height:1.6}
+.saved-link{display:inline-flex;align-items:center;gap:4px;white-space:nowrap}
+.saved-link span{font-size:18px;line-height:1}
+.saved-link b{font-size:11px;font-weight:600}
+.footer-language{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.footer-language select{border:0;padding:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
 @media(max-width:760px){.product-photo-box{height:170px}.cart-thumb{height:88px}.detail-photo{position:relative;height:210px}}
 @media(max-width:390px){.product-photo-box{height:147px}}

@@ -15,6 +15,7 @@ import { webhooksRouter } from './routes/webhooks.js';
 import { adminRouter } from './routes/admin.js';
 import { articlesRouter } from './routes/articles.js';
 import { safetyReportsRouter } from './routes/safety-reports.js';
+import { orderReconciliationRouter } from './routes/order-reconciliation.js';
 
 /** Build the Express application for either Vercel Serverless or standalone Node execution. */
 export function createApp({ serveStatic = false } = {}) {
@@ -34,19 +35,21 @@ export function createApp({ serveStatic = false } = {}) {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Authorization', 'X-Order-Token'],
+    allowedHeaders: ['Content-Type', 'X-CSRF-Token', 'Authorization', 'X-Order-Token', 'Idempotency-Key'],
   }));
+  app.use('/api', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false }));
   app.use('/api/webhooks', express.raw({ type: 'application/json', limit: '64kb' }), webhooksRouter);
 
   const jsonParser = express.json({ limit: '32kb' });
   // Product create/update can include a base64-encoded image, so those routes get
   // a larger body limit while every other endpoint keeps the tight default.
-  const imageParser = express.json({ limit: '8mb' });
+  // A 3 MiB image expands to about 4 MiB in a base64 JSON body, staying below
+  // Vercel Functions' default 4.5 MB request payload limit.
+  const imageParser = express.json({ limit: '4.25mb' });
   app.use((req, res, next) => (
     req.path.startsWith('/api/admin/products') ? imageParser(req, res, next) : jsonParser(req, res, next)
   ));
 
-  app.use('/api', rateLimit({ windowMs: 60_000, limit: 120, standardHeaders: 'draft-7', legacyHeaders: false }));
   app.use('/api/admin/auth/login', rateLimit({ windowMs: 15 * 60_000, limit: 8, standardHeaders: 'draft-7', legacyHeaders: false }));
   app.use('/api/admin', adminRouter);
   app.use('/api/consultation-requests', rateLimit({ windowMs: 60 * 60_000, limit: 8, standardHeaders: 'draft-7', legacyHeaders: false }));
@@ -67,12 +70,14 @@ export function createApp({ serveStatic = false } = {}) {
   app.use('/api/products', productsRouter);
   app.use('/api/articles', articlesRouter);
   app.use('/api/safety-reports', safetyReportsRouter);
+  app.use('/api/cron/reconcile-orders', orderReconciliationRouter);
   app.use('/api/consultation-requests', consultationsRouter);
   app.use('/api/orders', ordersRouter);
   app.use('/api', (_req, res) => res.status(404).json({ error: 'Not found.' }));
 
-  // In standalone Node mode, serve the built React app from the same origin as the API.
-  // On Vercel, static assets and SPA rewrites are served directly by Vercel CDN via vercel.json.
+  // In standalone Node mode, serve the built public storefront. The admin site
+  // is a separate frontend deployment that calls this same API.
+  // On Vercel, static assets and SPA rewrites are served directly by the CDN.
   if (serveStatic) {
     const webDist = fileURLToPath(new URL('../../frontend/dist/', import.meta.url));
     if (existsSync(path.join(webDist, 'index.html'))) {
@@ -94,7 +99,7 @@ export function createApp({ serveStatic = false } = {}) {
     }
     const status = Number(error.status) || 500;
     if (status >= 500) console.error('Request failed:', error.message);
-    res.status(status).json({ error: status >= 500 ? 'The request could not be completed.' : error.message });
+    res.status(status).json({ error: error.publicMessage || (status >= 500 ? 'The request could not be completed.' : error.message) });
   });
 
   return app;

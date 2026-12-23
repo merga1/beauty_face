@@ -16,15 +16,17 @@ function readSessionCookie(request) {
 }
 
 function setSessionCookie(response, token, maxAge = SESSION_SECONDS) {
-  const flags = [`bf_admin_session=${token}`, 'Path=/api/admin', 'HttpOnly', 'SameSite=Strict', `Max-Age=${maxAge}`];
-  if (process.env.NODE_ENV === 'production') flags.push('Secure');
+  const requestedSameSite = (process.env.ADMIN_COOKIE_SAME_SITE || 'strict').trim().toLowerCase();
+  const sameSite = ({ strict: 'Strict', lax: 'Lax', none: 'None' })[requestedSameSite] || 'Strict';
+  const flags = [`bf_admin_session=${token}`, 'Path=/api/admin', 'HttpOnly', `SameSite=${sameSite}`, `Max-Age=${maxAge}`];
+  if (process.env.NODE_ENV === 'production' || sameSite === 'None') flags.push('Secure');
   response.setHeader('Set-Cookie', flags.join('; '));
 }
 
-/** Return the normalized set of allowed origins from WEB_ORIGIN and Vercel runtime env vars. */
+/** Return allowed storefront/admin origins and the active Vercel deployment origins. */
 export function getAllowedOrigins() {
-  const configured = (process.env.WEB_ORIGIN || 'http://localhost:5173')
-    .split(',')
+  const configured = [process.env.WEB_ORIGIN || 'http://localhost:5173', process.env.ADMIN_ORIGIN || '']
+    .flatMap((value) => value.split(','))
     .map((value) => {
       try { return new URL(value.trim()).origin; } catch { return ''; }
     })

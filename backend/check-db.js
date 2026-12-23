@@ -10,10 +10,11 @@ try {
       (SELECT COUNT(*) FROM public.admin_users) AS admin_count
   `);
 
-  console.log("LOCAL DATABASE RESULT:");
+  console.log("DATABASE CONNECTION RESULT:");
   console.table(result.rows);
 } catch (error) {
   console.error("Database error:", error.message);
+  process.exitCode = 1;
 } finally {
   await pool.end();
 }

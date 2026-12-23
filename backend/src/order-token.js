@@ -19,6 +19,11 @@ export function issueOrderReturnToken(orderId) {
   return `${payload}.${signature(payload)}`;
 }
 
+/** HMAC a normalized checkout request so a reused idempotency key can't change orders. */
+export function checkoutFingerprint(value) {
+  return createHmac('sha256', key()).update(JSON.stringify(value)).digest('hex');
+}
+
 export function verifyOrderReturnToken(token, orderId) {
   if (typeof token !== 'string' || typeof orderId !== 'string') return false;
   const parts = token.split('.');

@@ -15,10 +15,22 @@ function authIssuer() {
 async function getJwks(forceRefresh = false) {
   if (!forceRefresh && cachedJwks && Date.now() - cachedAt < JWKS_TTL_MS) return cachedJwks;
   const url = `${supabaseBaseUrl()}/auth/v1/.well-known/jwks.json`;
-  const response = await fetch(url, { signal: AbortSignal.timeout(8_000) });
-  if (!response.ok) throw new Error(`Supabase JWKS request failed (${response.status})`);
-  const jwks = await response.json();
-  if (!Array.isArray(jwks?.keys) || jwks.keys.length === 0) throw new Error('Supabase JWKS is empty');
+  let response;
+  try {
+    response = await fetch(url, { signal: AbortSignal.timeout(8_000) });
+  } catch (cause) {
+    throw Object.assign(new Error('Supabase Auth signing keys could not be reached.'), { status: 503, cause });
+  }
+  if (!response.ok) {
+    throw Object.assign(new Error(`Supabase JWKS request failed (${response.status})`), { status: 503 });
+  }
+  let jwks;
+  try { jwks = await response.json(); } catch (cause) {
+    throw Object.assign(new Error('Supabase Auth returned invalid signing keys.'), { status: 503, cause });
+  }
+  if (!Array.isArray(jwks?.keys) || jwks.keys.length === 0) {
+    throw Object.assign(new Error('Supabase JWKS is empty'), { status: 503 });
+  }
   cachedJwks = jwks;
   cachedAt = Date.now();
   return jwks;
@@ -30,7 +42,7 @@ async function getJwks(forceRefresh = false) {
  * Signature, issuer and expiry are all enforced by jwtVerify.
  */
 export async function verifySupabaseToken(token) {
-  if (!supabaseBaseUrl()) throw Object.assign(new Error('SUPABASE_URL is not set'), { status: 503 });
+  if (!supabaseBaseUrl()) throw Object.assign(new Error('SUPABASE_URL is not set'), { status: 503, code: 'SUPABASE_AUTH_NOT_CONFIGURED' });
   const header = decodeProtectedHeader(token);
   const options = {
     issuer: authIssuer(),
@@ -39,7 +51,7 @@ export async function verifySupabaseToken(token) {
 
   if (header.alg === 'HS256') {
     const secret = process.env.SUPABASE_JWT_SECRET;
-    if (!secret) throw Object.assign(new Error('SUPABASE_JWT_SECRET is not set'), { status: 503 });
+    if (!secret) throw Object.assign(new Error('SUPABASE_JWT_SECRET is not set'), { status: 503, code: 'SUPABASE_AUTH_NOT_CONFIGURED' });
     const { payload } = await jwtVerify(token, new TextEncoder().encode(secret), options);
     return payload;
   }
@@ -70,8 +82,11 @@ function userFromPayload(payload) {
   };
 }
 
-function notConfigured(res) {
-  return res.status(503).json({ error: 'Supabase Auth is not configured on the server.' });
+function authUnavailable(res, error) {
+  const message = error.code === 'SUPABASE_AUTH_NOT_CONFIGURED'
+    ? 'Supabase Auth is not configured on the server.'
+    : 'Supabase Auth is temporarily unavailable. Please retry.';
+  return res.status(503).json({ error: message });
 }
 
 /** Reject requests without a valid Supabase access token (401). */
@@ -82,7 +97,7 @@ export const requireUser = async (req, res, next) => {
     req.user = userFromPayload(await verifySupabaseToken(token));
     return next();
   } catch (error) {
-    if (error.status === 503) return notConfigured(res);
+    if (error.status === 503) return authUnavailable(res, error);
     return res.status(401).json({ error: 'Your session is invalid or has expired. Sign in again.' });
   }
 };
@@ -93,10 +108,11 @@ export const optionalUser = async (req, res, next) => {
   if (!token) return next();
   try {
     req.user = userFromPayload(await verifySupabaseToken(token));
-  } catch {
+  } catch (error) {
+    if (error.status === 503) return authUnavailable(res, error);
     // A missing, malformed or expired token simply means this request is a guest
-    // request. Handlers that need an identity must call requireUser or present a
-    // signed return token.
+    // request. A provider outage is different: continuing would silently create
+    // a guest order that the signed-in customer cannot see in their history.
   }
   return next();
 };
@@ -106,7 +122,10 @@ export async function revokeSupabaseUser(userId) {
   const base = supabaseBaseUrl();
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!base || !key) {
-    throw Object.assign(new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required to delete a Supabase user'), { status: 503 });
+    throw Object.assign(new Error('SUPABASE_URL and SUPABASE_SERVICE_ROLE_KEY are required to delete a Supabase user'), {
+      status: 503,
+      publicMessage: 'Customer account erasure is unavailable until SUPABASE_SERVICE_ROLE_KEY is configured on the server.',
+    });
   }
   const response = await fetch(`${base}/auth/v1/admin/users/${encodeURIComponent(userId)}`, {
     method: 'DELETE',
