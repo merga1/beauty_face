@@ -11,7 +11,7 @@ import { revokeSupabaseUser } from '../supabase-auth.js';
 export const adminRouter = Router();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const MAX_IMAGE_BYTES = 3 * 1024 * 1024;
 const IMAGE_DATA_URL = /^data:(image\/(?:jpeg|png|webp|gif));base64,([A-Za-z0-9+/=\s]+)$/;
 
 const PRODUCT_RETURNING = `id, seller_id, slug, name, brand, category, description, price_cents,
@@ -37,7 +37,7 @@ function parseImage(body) {
   const mime = match[1];
   const data = Buffer.from(match[2], 'base64');
   if (!data.length) fail('The image file is empty.');
-  if (data.length > MAX_IMAGE_BYTES) fail('Images must be 5 MB or smaller.');
+  if (data.length > MAX_IMAGE_BYTES) fail('Images must be 3 MB or smaller.');
   if (!looksLikeImage(data, mime)) fail('The uploaded file is not a valid image.');
   return { remove: false, data, mime };
 }
@@ -169,6 +169,7 @@ adminRouter.get('/products/:id/image', async (req, res, next) => {
     const row = rows[0];
     if (!row || !row.image_data) return res.status(404).json({ error: 'Image not found.' });
     res.set('Content-Type', row.image_mime || 'image/jpeg');
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin');
     res.set('Cache-Control', 'private, max-age=300');
     if (row.image_updated_at) res.set('Last-Modified', new Date(row.image_updated_at).toUTCString());
     res.send(row.image_data);

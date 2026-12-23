@@ -97,6 +97,9 @@ export function createApp({ serveStatic = false } = {}) {
     if (error.code === '22P02') {
       return res.status(400).json({ error: 'Invalid identifier or value format.' });
     }
+    if (error.type === 'entity.too.large' || Number(error.status) === 413) {
+      return res.status(413).json({ error: 'The request payload is too large. Product images must be 3 MB or smaller.' });
+    }
     const status = Number(error.status) || 500;
     if (status >= 500) console.error('Request failed:', error.message);
     res.status(status).json({ error: error.publicMessage || (status >= 500 ? 'The request could not be completed.' : error.message) });

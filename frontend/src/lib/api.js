@@ -1,6 +1,6 @@
 import { supabase } from './supabase.js';
 
-const API = import.meta.env.VITE_API_BASE ?? '';
+const API = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '');
 
 /**
  * Fetch from the Express API with the current Supabase access token attached.

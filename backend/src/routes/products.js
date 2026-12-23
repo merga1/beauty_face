@@ -48,6 +48,7 @@ productsRouter.get('/:slug/image', async (req, res, next) => {
     const row = rows[0];
     if (!row || !row.image_data) return res.status(404).json({ error: 'Image not found' });
     res.set('Content-Type', row.image_mime || 'image/jpeg');
+    res.set('Cross-Origin-Resource-Policy', 'cross-origin');
     res.set('Cache-Control', 'public, max-age=300');
     if (row.image_updated_at) res.set('Last-Modified', new Date(row.image_updated_at).toUTCString());
     res.send(row.image_data);

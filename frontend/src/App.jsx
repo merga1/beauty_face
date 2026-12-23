@@ -3,7 +3,7 @@ import { AuthDialog, AccountMenu } from './components/AuthDialog.jsx';
 import { ProtectedRoute } from './components/ProtectedRoute.jsx';
 import { apiFetch } from './lib/api.js';
 
-const API = import.meta.env.VITE_API_BASE ?? '';
+const API = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '');
 const CHECKOUT_IDEMPOTENCY_STORAGE_KEY = 'beauty-face-checkout-idempotency-key';
 
 function newCheckoutIdempotencyKey() {
