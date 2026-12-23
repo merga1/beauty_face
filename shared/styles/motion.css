@@ -1,0 +1,146 @@
+/* Beauty Face shared motion graphics & reduced-motion guarantees */
+
+@keyframes bf-fade-up {
+  from { opacity: 0; transform: translate3d(0, 20px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes bf-fade-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes bf-scale-in {
+  from { opacity: 0; transform: translate3d(0, 12px, 0) scale(0.96); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes bf-slide-in-right {
+  from { opacity: 0; transform: translate3d(100%, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes bf-slide-in-left {
+  from { opacity: 0; transform: translate3d(-100%, 0, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes bf-slide-in-bottom {
+  from { opacity: 0; transform: translate3d(0, 100%, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+
+@keyframes bf-toast-in {
+  from { opacity: 0; transform: translate3d(0, -10px, 0) scale(0.98); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+
+@keyframes bf-float {
+  0%, 100% { transform: translate3d(0, 0, 0); }
+  50% { transform: translate3d(0, -12px, 0); }
+}
+
+@keyframes bf-float-alt {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(0deg); }
+  50% { transform: translate3d(0, -9px, 0) rotate(2deg); }
+}
+
+@keyframes bf-float-gentle {
+  0%, 100% { transform: translate3d(0, 0, 0) rotate(-1deg); }
+  50% { transform: translate3d(0, -7px, 0) rotate(1deg); }
+}
+
+@keyframes bf-orbit-spin {
+  from { transform: rotate(0deg); }
+  to { transform: rotate(360deg); }
+}
+
+@keyframes bf-twinkle {
+  0%, 100% { opacity: 0.45; transform: scale(0.88) rotate(0deg); }
+  50% { opacity: 1; transform: scale(1.12) rotate(18deg); }
+}
+
+@keyframes bf-shimmer {
+  0% { background-position: -220% 0; }
+  100% { background-position: 220% 0; }
+}
+
+@keyframes bf-announcement-sheen {
+  0% { transform: translateX(-120%); }
+  100% { transform: translateX(320%); }
+}
+
+@keyframes bf-pop {
+  0% { transform: scale(1); }
+  45% { transform: scale(1.28); }
+  100% { transform: scale(1); }
+}
+
+@keyframes bf-pulse-ring {
+  0% { transform: scale(0.92); opacity: 0.7; }
+  70% { transform: scale(1.16); opacity: 0; }
+  100% { transform: scale(1.16); opacity: 0; }
+}
+
+@keyframes bf-spin {
+  to { transform: rotate(360deg); }
+}
+
+/* Scroll-triggered reveal */
+.bf-reveal {
+  opacity: 0;
+  transform: translate3d(0, var(--bf-reveal-y, 22px), 0) scale(var(--bf-reveal-scale, 0.99));
+  transition:
+    opacity 620ms var(--bf-ease-out) var(--bf-delay, 0ms),
+    transform 620ms var(--bf-ease-out) var(--bf-delay, 0ms);
+  will-change: opacity, transform;
+}
+
+.bf-reveal.is-visible {
+  opacity: 1;
+  transform: translate3d(0, 0, 0) scale(1);
+}
+
+.bf-reveal-left {
+  --bf-reveal-y: 0px;
+  transform: translate3d(-24px, 0, 0);
+}
+
+.bf-reveal-right {
+  --bf-reveal-y: 0px;
+  transform: translate3d(24px, 0, 0);
+}
+
+.bf-reveal-scale {
+  --bf-reveal-y: 12px;
+  --bf-reveal-scale: 0.94;
+}
+
+.bf-section-enter {
+  animation: bf-fade-up 420ms var(--bf-ease-out) both;
+}
+
+.bf-badge-pop {
+  animation: bf-pop 380ms var(--bf-ease-spring);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .bf-reveal,
+  .bf-reveal-left,
+  .bf-reveal-right,
+  .bf-reveal-scale {
+    opacity: 1 !important;
+    transform: none !important;
+    transition: none !important;
+  }
+
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}

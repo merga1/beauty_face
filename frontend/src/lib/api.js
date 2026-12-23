@@ -1,6 +1,8 @@
-const API = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '');
+import { createApiClient } from '@shared/lib/api.js';
 
-/** Fetch from the Express API using the configured API base URL. */
+export const apiClient = createApiClient(import.meta.env.VITE_API_BASE ?? '');
+export const API = apiClient.baseUrl;
+
 export function apiFetch(path, options = {}) {
-  return fetch(`${API}${path}`, options);
+  return fetch(apiClient.url(path), options);
 }
