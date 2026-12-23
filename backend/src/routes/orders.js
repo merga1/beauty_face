@@ -3,116 +3,23 @@ import { pool } from '../db.js';
 import { initializeHostedPayment, verifyHostedPayment } from '../chapa.js';
 import { contactLookupHash, encryptPII, newMerchantReference } from '../security.js';
 import { deliveryConfig } from '../config.js';
-import { optionalUser, requireUser } from '../supabase-auth.js';
 import { checkoutFingerprint, issueOrderReturnToken, verifyOrderReturnToken } from '../order-token.js';
 
 export const ordersRouter = Router();
 
-// A signed-in browser sends its Supabase access token as a Bearer header.
-// Invalid or absent tokens leave req.user unset, so those requests stay guests.
-ordersRouter.use(optionalUser);
-
-/**
- * Resolve the customer inside the order transaction.
- * Signed-in users are identified by their Supabase `sub`; phone hash is only a
- * merge signal. A phone already owned by a *different* auth user is a 409 so
- * nobody can take over another person's order history by entering their phone.
- */
-async function resolveCustomer(client, { authUserId, phoneHash, nameCiphertext, phoneCiphertext }) {
-  if (!authUserId) {
-    const { rows } = await client.query(
-      `INSERT INTO customers (phone_lookup_hash, name_ciphertext, phone_ciphertext)
-       VALUES ($1, $2, $3)
-       ON CONFLICT (phone_lookup_hash) DO UPDATE SET
-         name_ciphertext = EXCLUDED.name_ciphertext,
-         phone_ciphertext = EXCLUDED.phone_ciphertext,
-         updated_at = now()
-       RETURNING id, status`,
-      [phoneHash, nameCiphertext, phoneCiphertext],
-    );
-    return rows[0];
-  }
-
-  const { rows: byAuthRows } = await client.query(
-    'SELECT id FROM customers WHERE auth_user_id = $1', [authUserId],
-  );
-  const { rows: byPhoneRows } = await client.query(
-    'SELECT id, auth_user_id FROM customers WHERE phone_lookup_hash = $1', [phoneHash],
-  );
-  const byPhone = byPhoneRows[0];
-  if (byPhone?.auth_user_id && byPhone.auth_user_id !== authUserId) {
-    throw Object.assign(new Error(
-      'This phone number is linked to another account. Confirm the merge before ordering.',
-    ), { status: 409 });
-  }
-
-  if (byAuthRows[0]) {
-    const { rows } = await client.query(
-      `UPDATE customers SET phone_lookup_hash = $1, name_ciphertext = $2,
-         phone_ciphertext = $3, updated_at = now()
-       WHERE id = $4 RETURNING id, status`,
-      [phoneHash, nameCiphertext, phoneCiphertext, byAuthRows[0].id],
-    );
-    return rows[0];
-  }
-  if (byPhone) {
-    // Existing guest record with this phone: link it rather than duplicating it.
-    const { rows } = await client.query(
-      `UPDATE customers SET auth_user_id = $1, name_ciphertext = $2,
-         phone_ciphertext = $3, updated_at = now()
-       WHERE id = $4 RETURNING id, status`,
-      [authUserId, nameCiphertext, phoneCiphertext, byPhone.id],
-    );
-    return rows[0];
-  }
+async function resolveCustomer(client, { phoneHash, nameCiphertext, phoneCiphertext }) {
   const { rows } = await client.query(
-    `INSERT INTO customers (auth_user_id, phone_lookup_hash, name_ciphertext, phone_ciphertext)
-     VALUES ($1, $2, $3, $4)
-     ON CONFLICT (auth_user_id) DO UPDATE SET
-       phone_lookup_hash = EXCLUDED.phone_lookup_hash,
+    `INSERT INTO customers (phone_lookup_hash, name_ciphertext, phone_ciphertext)
+     VALUES ($1, $2, $3)
+     ON CONFLICT (phone_lookup_hash) DO UPDATE SET
        name_ciphertext = EXCLUDED.name_ciphertext,
        phone_ciphertext = EXCLUDED.phone_ciphertext,
        updated_at = now()
      RETURNING id, status`,
-    [authUserId, phoneHash, nameCiphertext, phoneCiphertext],
+    [phoneHash, nameCiphertext, phoneCiphertext],
   );
   return rows[0];
 }
-
-// Order history: only the rows linked to the verified Supabase user are visible.
-// Never return decrypted addresses or phone numbers in a list response.
-ordersRouter.get('/', requireUser, async (req, res, next) => {
-  try {
-    const { rows } = await pool.query(
-      `SELECT o.id, o.status, o.currency, o.total_cents, o.created_at,
-              COALESCE(json_agg(
-                json_build_object(
-                  'productName', oi.product_name_snapshot,
-                  'quantity', oi.quantity,
-                  'unitPriceCents', oi.unit_price_cents
-                ) ORDER BY oi.id
-              ) FILTER (WHERE oi.id IS NOT NULL), '[]') AS items
-       FROM orders o
-       JOIN customers c ON c.id = o.customer_id
-       LEFT JOIN order_items oi ON oi.order_id = o.id
-       WHERE c.auth_user_id = $1
-       GROUP BY o.id
-       ORDER BY o.created_at DESC
-       LIMIT 100`,
-      [req.user.sub],
-    );
-    res.json({ orders: rows.map((row) => ({
-      id: row.id,
-      status: row.status,
-      currency: row.currency,
-      totalCents: Number(row.total_cents),
-      createdAt: row.created_at,
-      items: row.items,
-    })) });
-  } catch (error) {
-    next(error);
-  }
-});
 
 ordersRouter.post('/', async (req, res, next) => {
   const { items, customer, delivery } = req.body || {};
@@ -153,7 +60,6 @@ ordersRouter.post('/', async (req, res, next) => {
     landmark: delivery.landmark.trim(),
   };
   const fingerprint = checkoutFingerprint({ items: normalizedItems, customer: normalizedCustomer, delivery: normalizedDelivery });
-  const authUserId = req.user?.sub ?? null;
   const client = await pool.connect();
   let order;
   let reference;
@@ -210,7 +116,6 @@ ordersRouter.post('/', async (req, res, next) => {
     const total = subtotal + fee;
     const contact = encryptPII(normalizedCustomer);
     const customerRecord = await resolveCustomer(client, {
-      authUserId,
       phoneHash: contactLookupHash(normalizedCustomer.phone),
       nameCiphertext: encryptPII({ name: normalizedCustomer.name }),
       phoneCiphertext: encryptPII({ phone: normalizedCustomer.phone }),
@@ -321,18 +226,11 @@ ordersRouter.get('/:id/payment-status', async (req, res, next) => {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(orderId)) {
     return res.status(400).json({ error: 'Invalid order ID.' });
   }
-  // An order UUID alone must never reveal payment state. Signed-in users must
-  // own the order; guests must present the short-lived token from their return URL.
+  // An order UUID alone must never reveal payment state. Callers must present
+  // the short-lived HMAC token from their checkout return URL.
   const returnToken = req.headers['x-order-token'] || req.query.token;
-  const hasValidReturnToken = verifyOrderReturnToken(returnToken, orderId);
-  const params = [orderId];
-  let ownerClause = '';
-  if (!hasValidReturnToken) {
-    if (!req.user) {
-      return res.status(401).json({ error: 'Sign in or use your checkout return link to view this payment.' });
-    }
-    ownerClause = 'AND c.auth_user_id = $2';
-    params.push(req.user.sub);
+  if (!verifyOrderReturnToken(returnToken, orderId)) {
+    return res.status(401).json({ error: 'Use your checkout return link to view this payment.' });
   }
   try {
     const { rows } = await pool.query(
@@ -341,8 +239,8 @@ ordersRouter.get('/:id/payment-status', async (req, res, next) => {
        FROM orders o
        JOIN customers c ON c.id = o.customer_id
        JOIN payment_attempts p ON p.order_id = o.id
-       WHERE o.id = $1 ${ownerClause}
-       ORDER BY p.created_at DESC LIMIT 1`, params,
+       WHERE o.id = $1
+       ORDER BY p.created_at DESC LIMIT 1`, [orderId],
     );
     if (!rows[0]) return res.status(404).json({ error: 'Order not found.' });
     const attempt = rows[0];

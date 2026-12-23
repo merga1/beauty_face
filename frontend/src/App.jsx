@@ -1,6 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { AuthDialog, AccountMenu } from './components/AuthDialog.jsx';
-import { ProtectedRoute } from './components/ProtectedRoute.jsx';
 import { apiFetch } from './lib/api.js';
 
 const API = (import.meta.env.VITE_API_BASE ?? '').replace(/\/+$/, '');
@@ -25,7 +23,7 @@ function BrandMark() {
   return <span className="brand-mark" aria-hidden="true"><span /></span>;
 }
 
-function Header({ count, savedCount, onBag, onSaved, onConsult, onOpenAuth, onOpenOrders }) {
+function Header({ count, savedCount, onBag, onSaved, onConsult }) {
   return (
     <header className="site-header">
       <a className="brand" href="#top" aria-label="Beauty Face home">
@@ -37,7 +35,6 @@ function Header({ count, savedCount, onBag, onSaved, onConsult, onOpenAuth, onOp
       <div className="header-actions">
         <button className="text-link consult-link" onClick={onConsult}>Talk to a specialist <span>↗</span></button>
         <button className="text-link saved-link" onClick={onSaved}>Saved <span>{savedCount}</span></button>
-        <AccountMenu onOpenAuth={onOpenAuth} onOpenOrders={onOpenOrders} />
         <button className="bag-button" onClick={onBag} aria-label={`Open bag, ${count} items`}>
           <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 8h14l1 13H4L5 8Z"/><path d="M9 9V6a3 3 0 0 1 6 0v3"/></svg>
           <span>Bag</span><b>{count}</b>
@@ -325,78 +322,6 @@ function SafetyReportDialog({ products, onClose }) {
   </Overlay>;
 }
 
-function OrdersDialog({ onClose, onOpenAuth }) {
-  const [orders, setOrders] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    apiFetch('/api/orders')
-      .then(async (response) => {
-        const result = await response.json().catch(() => ({}));
-        if (!response.ok) throw new Error(result.error || 'Could not load your orders.');
-        return result.orders || [];
-      })
-      .then((rows) => { if (active) { setOrders(rows); setError(''); } })
-      .catch((err) => { if (active) setError(err.message); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
-
-  return (
-    <Overlay onClose={onClose} wide>
-      <div className="dialog-heading">
-        <div><span className="eyebrow">YOUR ACCOUNT</span><h2>Order history</h2></div>
-        <button className="close-button" onClick={onClose} aria-label="Close">×</button>
-      </div>
-      <ProtectedRoute
-        fallback={
-          <div className="empty-bag">
-            <h3>Sign in to view your orders</h3>
-            <p>Signed-in orders are linked directly to your account.</p>
-            <button className="primary-button" onClick={() => { onClose(); onOpenAuth(); }}>Sign in</button>
-          </div>
-        }
-      >
-        {loading && <p className="form-intro">Loading your orders…</p>}
-        {error && <div className="form-error" role="alert">{error}</div>}
-        {!loading && !error && orders.length === 0 && (
-          <div className="empty-bag">
-            <span>♡</span>
-            <h3>No orders yet</h3>
-            <p>Orders you place while signed in will appear here.</p>
-          </div>
-        )}
-        {!loading && !error && orders.length > 0 && (
-          <div className="orders-list">
-            {orders.map((order) => (
-              <article className="order-history-card" key={order.id}>
-                <div className="order-history-head">
-                  <div>
-                    <strong>Order #{order.id.slice(0, 8).toUpperCase()}</strong>
-                    <small>{new Intl.DateTimeFormat('en-ET', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(order.createdAt))}</small>
-                  </div>
-                  <div className="order-history-meta">
-                    <span className="order-status-pill">{String(order.status).replaceAll('_', ' ')}</span>
-                    <strong>{money(order.totalCents)}</strong>
-                  </div>
-                </div>
-                <ul className="order-history-items">
-                  {(order.items || []).map((line, idx) => (
-                    <li key={`${order.id}-${idx}`}>{line.quantity} × {line.productName} · {money(line.unitPriceCents)}</li>
-                  ))}
-                </ul>
-              </article>
-            ))}
-          </div>
-        )}
-      </ProtectedRoute>
-    </Overlay>
-  );
-}
-
 function PaymentReturn({ orderId, returnToken, onPaid, onExit }) {
   const [status, setStatus] = useState('Checking with Chapa…');
   const [failed, setFailed] = useState(false);
@@ -448,8 +373,6 @@ export default function App() {
   const [cart, setCart] = useState(() => { try { const value = JSON.parse(localStorage.getItem('beauty-face-cart') || '[]'); return Array.isArray(value) ? value.filter((item) => item?.product?.id && Number.isInteger(item.quantity) && item.quantity > 0) : []; } catch { return []; } });
   const [saved, setSaved] = useState(() => { try { const value = JSON.parse(localStorage.getItem('beauty-face-saved') || '[]'); return Array.isArray(value) ? value : []; } catch { return []; } });
   const [dialog, setDialog] = useState('');
-  const [authDialog, setAuthDialog] = useState(false);
-  const [ordersOpen, setOrdersOpen] = useState(false);
   const [savedOpen, setSavedOpen] = useState(false);
   const [selectedProduct, setSelectedProduct] = useState(null);
   const [selectedArticle, setSelectedArticle] = useState(null);
@@ -504,7 +427,7 @@ export default function App() {
 
   useEffect(() => localStorage.setItem('beauty-face-cart', JSON.stringify(cart)), [cart]);
   useEffect(() => localStorage.setItem('beauty-face-saved', JSON.stringify(saved)), [saved]);
-  useEffect(() => { document.body.classList.toggle('modal-open', Boolean(dialog || selectedProduct || selectedArticle || safetyReportOpen || authDialog || ordersOpen || savedOpen || orderId)); return () => document.body.classList.remove('modal-open'); }, [dialog, selectedProduct, selectedArticle, safetyReportOpen, authDialog, ordersOpen, savedOpen, orderId]);
+  useEffect(() => { document.body.classList.toggle('modal-open', Boolean(dialog || selectedProduct || selectedArticle || safetyReportOpen || savedOpen || orderId)); return () => document.body.classList.remove('modal-open'); }, [dialog, selectedProduct, selectedArticle, safetyReportOpen, savedOpen, orderId]);
 
   const cartCount = cart.reduce((total, item) => total + item.quantity, 0);
   const visibleProducts = useMemo(() => products, [products]);
@@ -527,7 +450,7 @@ export default function App() {
 
   return <>
     <div className="announcement"><span className="announcement-sparkle">✦</span> {siteSettings.announcement} <span className="announcement-divider">·</span> Made for Ethiopia <a href="#our-approach">Discover our approach <span>→</span></a></div>
-    <Header count={cartCount} savedCount={saved.length} onBag={() => setDialog('cart')} onSaved={() => setSavedOpen(true)} onConsult={() => setDialog('consult')} onOpenAuth={() => setAuthDialog(true)} onOpenOrders={() => setOrdersOpen(true)} />
+    <Header count={cartCount} savedCount={saved.length} onBag={() => setDialog('cart')} onSaved={() => setSavedOpen(true)} onConsult={() => setDialog('consult')} />
     <main id="top">
       <section className="hero-section">
         <div className="hero-copy"><span className="eyebrow"><span className="eyebrow-dot" /> YOUR SKIN, YOUR STORY</span><h1>Care for your skin.<br/><em>Feel good</em> in your skin.</h1><p>A calmer way to discover skincare and beauty. Thoughtful product details, local care, and guidance that puts your wellbeing first.</p>
@@ -565,8 +488,6 @@ export default function App() {
     {selectedProduct && <ProductDialog product={selectedProduct} onClose={() => setSelectedProduct(null)} onAdd={addToCart}/>}
     {selectedArticle && <ArticleDialog article={selectedArticle} onClose={() => setSelectedArticle(null)}/>}
     {safetyReportOpen && <SafetyReportDialog products={products} onClose={() => setSafetyReportOpen(false)}/>}
-    {authDialog && <AuthDialog onClose={() => setAuthDialog(false)} />}
-    {ordersOpen && <OrdersDialog onClose={() => setOrdersOpen(false)} onOpenAuth={() => setAuthDialog(true)} />}
     {savedOpen && <SavedProductsDialog savedIds={saved} onClose={() => setSavedOpen(false)} onRemove={toggleSaved} onAdd={addToCart} onDetails={(product) => { setSavedOpen(false); setSelectedProduct(product); }} />}
   </>;
 }

@@ -6,7 +6,6 @@ import { requireAdmin, requireAdminCsrf, requireSameOrigin } from '../admin-auth
 import { adminAuthRouter } from './admin-auth.js';
 import { decryptPII, encryptPII, hashPassword, contactLookupHash } from '../security.js';
 import { deliveryConfig } from '../config.js';
-import { revokeSupabaseUser } from '../supabase-auth.js';
 
 export const adminRouter = Router();
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -640,14 +639,10 @@ adminRouter.delete('/customers/:id', async (req, res, next) => {
     checkId(req.params.id);
     const activeOrders = await pool.query("SELECT count(*)::int AS count FROM orders WHERE customer_id=$1 AND status NOT IN ('delivered','payment_failed','cancelled')", [req.params.id]);
     if (activeOrders.rows[0]?.count > 0) fail('Finish or resolve this customer’s active orders before erasing the profile.', 409);
-    // "Deleted" must mean erased in both systems. Revoke the Supabase identity
-    // before erasing local PII so a failed revocation never leaves an active login.
-    const linked = await pool.query('SELECT auth_user_id FROM customers WHERE id=$1', [req.params.id]);
-    if (linked.rows[0]?.auth_user_id) await revokeSupabaseUser(linked.rows[0].auth_user_id);
     await transaction(async (client) => {
       const { rows } = await client.query(
         `UPDATE customers SET status='deleted', name_ciphertext=''::bytea, phone_ciphertext=''::bytea,
-          phone_lookup_hash=$1, auth_user_id=NULL, updated_at=now()
+          phone_lookup_hash=$1, updated_at=now()
           WHERE id=$2 AND status <> 'deleted' RETURNING id`,
         [crypto.randomBytes(32).toString('hex'), req.params.id],
       );

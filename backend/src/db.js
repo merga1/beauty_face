@@ -16,9 +16,9 @@ if (!/^postgres(?:ql)?:\/\//i.test(connectionString)) {
   throw new Error('DATABASE_URL must start with postgresql://');
 }
 
-// Cloud databases (Supabase, Neon) require SSL. Verify their certificates by
+// Remote PostgreSQL databases require SSL. Verify their certificates by
 // default; an explicit false is available for local development only.
-const isRemoteDb = /supabase\.co|supabase\.com|neon\.tech|sslmode=(require|verify-ca|verify-full)/i.test(connectionString || '');
+const isRemoteDb = /neon\.tech|sslmode=(require|verify-ca|verify-full)/i.test(connectionString || '');
 const useTls = process.env.PGSSL !== undefined ? process.env.PGSSL === 'true' : isRemoteDb;
 const verifyTlsCertificate = process.env.PGSSL_REJECT_UNAUTHORIZED !== 'false';
 let databaseCa;

@@ -10,7 +10,6 @@ export default defineConfig({
     proxy: { '/api': 'http://localhost:4000' },
   },
   build: {
-    // Raise the size warning threshold slightly (Supabase + React 19 is ~525 kB minified)
     chunkSizeWarningLimit: 600,
   },
 });
